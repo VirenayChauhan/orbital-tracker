@@ -111,6 +111,8 @@ orbital-tracker/
 - **Shift + scroll** to spin the globe without dragging.
 - **Right-drag** to pan the camera target.
 - **Reset view** restores the default camera and orbit target.
+- **Search or click a satellite** to pin a pulsing highlight reticle and label
+  to it, along with its trajectory and ground footprint.
 
 ## Worker protocol
 

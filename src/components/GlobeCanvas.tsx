@@ -74,6 +74,14 @@ interface FootprintRing {
   radiusDeg: number;
 }
 
+interface SatelliteHighlight {
+  satelliteIndex: number;
+  lat: number;
+  lng: number;
+  alt: number;
+  element: HTMLDivElement;
+}
+
 export interface GlobeCanvasProps {
   catalog: SatelliteCatalog | null;
   positionsRef: MutableRefObject<Float32Array | null>;
@@ -196,6 +204,30 @@ function createParticleSprite(): CanvasTexture {
   return texture;
 }
 
+function createHighlightElement(
+  name: string,
+  noradId: number,
+): HTMLDivElement {
+  const anchor = document.createElement("div");
+  anchor.style.width = "0";
+  anchor.style.height = "0";
+  anchor.style.pointerEvents = "none";
+
+  const content = document.createElement("div");
+  content.className = "satellite-highlight";
+
+  const ring = document.createElement("span");
+  ring.className = "satellite-highlight__ring";
+
+  const label = document.createElement("span");
+  label.className = "satellite-highlight__label";
+  label.textContent = `${name} · NORAD ${noradId}`;
+
+  content.append(ring, label);
+  anchor.appendChild(content);
+  return anchor;
+}
+
 function createParticleGroup(regime: OrbitalRegime): ParticleGroup {
   const group = [] as unknown as ParticleGroup;
   group.regime = regime;
@@ -227,6 +259,7 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
     const containerRef = useRef<HTMLDivElement>(null);
     const globeRef = useRef<GlobeInstance | null>(null);
     const particleSpriteRef = useRef<CanvasTexture | null>(null);
+    const highlightRef = useRef<SatelliteHighlight | null>(null);
     const propsRef = useRef(props);
 
     const catalogRef = useRef<SatelliteCatalog | null>(null);
@@ -525,6 +558,11 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
           const point = object as ParticlePoint;
           return `${point.name} · NORAD ${point.noradId}`;
         })
+        .htmlLat((object) => (object as SatelliteHighlight).lat)
+        .htmlLng((object) => (object as SatelliteHighlight).lng)
+        .htmlAltitude((object) => (object as SatelliteHighlight).alt)
+        .htmlElement((object) => (object as SatelliteHighlight).element)
+        .htmlTransitionDuration(0)
         .pathPoints((object) => (object as OrbitPath).points)
         .pathPointLat((point: OrbitPathPoint) => point.lat)
         .pathPointLng((point: OrbitPathPoint) => point.lng)
@@ -622,6 +660,8 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
       let lastRingIndex: number | null = null;
       let lastRingFrameVersion = -1;
       let lastRingUpdateAt = -1e9;
+      let lastHighlightIndex: number | null = null;
+      let lastHighlightFrameVersion = -1;
 
       const tick = (now: number) => {
         const currentProps = propsRef.current;
@@ -699,6 +739,61 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
           }
 
           lastFrameVersion = frameVersion;
+        }
+
+        // Screen-space reticle + label for the searched/selected satellite.
+        if (selected === null) {
+          if (lastHighlightIndex !== null) {
+            currentGlobe.htmlElementsData([]);
+            lastHighlightIndex = null;
+            lastHighlightFrameVersion = -1;
+          }
+        } else if (positions) {
+          const offset = selected * 3;
+          const latitude = positions[offset];
+          const longitude = positions[offset + 1];
+          const altitudeKm = positions[offset + 2];
+
+          if (
+            Number.isFinite(latitude) &&
+            Number.isFinite(longitude) &&
+            Number.isFinite(altitudeKm)
+          ) {
+            const selectionChanged = lastHighlightIndex !== selected;
+            let highlight = highlightRef.current;
+
+            if (!highlight || highlight.satelliteIndex !== selected) {
+              const noradId = currentCatalog?.noradIds[selected] ?? 0;
+              const name =
+                currentCatalog?.names[selected] ?? `NORAD ${noradId}`;
+              highlight = {
+                satelliteIndex: selected,
+                lat: latitude,
+                lng: longitude,
+                alt: altitudeToGlobeUnits(altitudeKm),
+                element: createHighlightElement(name, noradId),
+              };
+              highlightRef.current = highlight;
+            } else {
+              highlight.lat = latitude;
+              highlight.lng = longitude;
+              highlight.alt = altitudeToGlobeUnits(altitudeKm);
+            }
+
+            if (
+              selectionChanged ||
+              frameVersion !== lastHighlightFrameVersion
+            ) {
+              currentGlobe.htmlElementsData([highlight]);
+              lastHighlightFrameVersion = frameVersion;
+            }
+
+            lastHighlightIndex = selected;
+          } else if (lastHighlightIndex !== null) {
+            currentGlobe.htmlElementsData([]);
+            lastHighlightIndex = null;
+            lastHighlightFrameVersion = -1;
+          }
         }
 
         // Selected satellite's 100-minute trajectory.
