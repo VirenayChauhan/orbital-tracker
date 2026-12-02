@@ -92,6 +92,7 @@ export interface GlobeCanvasProps {
 
 export interface GlobeCanvasHandle {
   focusSatellite: (satelliteIndex: number) => void;
+  resetView: () => void;
 }
 
 /**
@@ -107,6 +108,12 @@ const DEG_TO_RAD = Math.PI / 180;
 /** Slow, subtle footprint pulse. */
 const RING_PULSE_MS = 3200;
 const RING_REFRESH_MS = 500;
+
+/** Default camera and free-navigation limits. */
+const DEFAULT_VIEW = { lat: 18, lng: 0, altitude: 2.3 } as const;
+const MIN_CAMERA_DISTANCE = 105;
+const MAX_CAMERA_DISTANCE = 2400;
+const SHIFT_WHEEL_ORBIT_SPEED = 0.004;
 
 /**
  * Procedural deep-space backdrop. Generated locally so the scene stays
@@ -394,6 +401,18 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
       }
     }, []);
 
+    const resetView = useCallback(() => {
+      const globe = globeRef.current;
+      if (!globe) {
+        return;
+      }
+
+      const controls = globe.controls();
+      controls.target.set(0, 0, 0);
+      controls.update();
+      globe.pointOfView(DEFAULT_VIEW, 800);
+    }, []);
+
     const focusSatellite = useCallback((satelliteIndex: number) => {
       const globe = globeRef.current;
       const positions = propsRef.current.positionsRef.current;
@@ -419,6 +438,9 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
         altitudeToGlobeUnits(altitudeKm) + 0.8,
         1.5,
       );
+      // Re-center the orbit target before flying so panning does not leave
+      // the selected satellite framed around an off-globe pivot.
+      globe.controls().target.set(0, 0, 0);
       globe.pointOfView(
         { lat: latitude, lng: longitude, altitude: cameraAltitude },
         1000,
@@ -430,8 +452,9 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
       ref,
       () => ({
         focusSatellite,
+        resetView,
       }),
-      [focusSatellite],
+      [focusSatellite, resetView],
     );
 
     selectHandlerRef.current = (satelliteIndex: number) => {
@@ -536,16 +559,49 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
         globe.backgroundImageUrl(starfield);
       }
 
-      globe.pointOfView({ lat: 18, lng: 0, altitude: 2.3 });
+      globe.pointOfView(DEFAULT_VIEW);
 
       const controls = globe.controls();
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
-      controls.enablePan = false;
-      controls.minDistance = 115;
-      controls.maxDistance = 700;
+      controls.enablePan = true;
+      controls.screenSpacePanning = true;
+      controls.enableZoom = true;
+      controls.enableRotate = true;
+      controls.rotateSpeed = 0.8;
+      controls.zoomSpeed = 1.1;
+      controls.panSpeed = 0.8;
+      controls.minDistance = MIN_CAMERA_DISTANCE;
+      controls.maxDistance = MAX_CAMERA_DISTANCE;
+      // Explicit full horizontal orbit and pole-to-pole vertical orbit.
+      controls.minAzimuthAngle = -Infinity;
+      controls.maxAzimuthAngle = Infinity;
+      controls.minPolarAngle = 0;
+      controls.maxPolarAngle = Math.PI;
 
-      globe.renderer().setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      // Shift + wheel spins the globe through a full 360° without requiring
+      // a drag. Capture the event so OrbitControls does not also zoom.
+      const renderer = globe.renderer();
+      const canvas = renderer.domElement;
+      const handleOrbitWheel = (event: WheelEvent) => {
+        if (!event.shiftKey) {
+          return;
+        }
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const delta =
+          Math.abs(event.deltaX) > Math.abs(event.deltaY)
+            ? event.deltaX
+            : event.deltaY;
+        controls.rotateLeft(delta * SHIFT_WHEEL_ORBIT_SPEED);
+      };
+      canvas.addEventListener("wheel", handleOrbitWheel, {
+        capture: true,
+        passive: false,
+      });
+
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       globeRef.current = globe;
 
       const resize = () => {
@@ -744,6 +800,9 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
       return () => {
         cancelAnimationFrame(animationFrame);
         resizeObserver.disconnect();
+        canvas.removeEventListener("wheel", handleOrbitWheel, {
+          capture: true,
+        });
         globe._destructor();
         globeRef.current = null;
         particleSprite.dispose();

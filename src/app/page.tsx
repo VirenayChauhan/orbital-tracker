@@ -196,11 +196,21 @@ export default function HomePage() {
         </div>
 
         <div className="absolute bottom-5 left-5 hidden items-center gap-2 text-[10px] text-slate-600 xl:flex">
-          <span>Drag to rotate</span>
+          <span>Drag to orbit 360°</span>
           <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
           <span>Scroll to zoom</span>
           <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
-          <span>Click a satellite</span>
+          <span>Shift + scroll to spin</span>
+          <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
+          <span>Right-drag to pan</span>
+          <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
+          <button
+            type="button"
+            onClick={() => globeRef.current?.resetView()}
+            className="pointer-events-auto rounded-md border border-slate-800 bg-slate-900/70 px-2 py-0.5 text-[9px] text-slate-400 transition-colors hover:border-sky-400/40 hover:text-sky-200"
+          >
+            Reset view
+          </button>
         </div>
         <div className="absolute bottom-5 right-5 hidden items-center gap-1.5 text-[10px] text-slate-600 xl:flex">
           <kbd className="rounded border border-slate-800 bg-slate-900/70 px-1.5 py-0.5 font-mono text-[9px]">

@@ -104,6 +104,14 @@ orbital-tracker/
    clock; the clock ref advances in a rAF loop while the UI only re-renders
    for play/pause/speed changes.
 
+## Navigation
+
+- **Drag** to orbit a full 360° around the globe and pole-to-pole.
+- **Scroll** to zoom from just above the surface out to the full GEO shell.
+- **Shift + scroll** to spin the globe without dragging.
+- **Right-drag** to pan the camera target.
+- **Reset view** restores the default camera and orbit target.
+
 ## Worker protocol
 
 All messages are defined in `src/types/satellite.ts`.
