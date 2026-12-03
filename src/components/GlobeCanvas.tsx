@@ -24,6 +24,10 @@ import {
   footprintRadiusDegrees,
 } from "@/lib/satellite/geo";
 import {
+  predictionSegments,
+  type OrbitPathPoint,
+} from "@/lib/satellite/path-segments";
+import {
   ORBITAL_REGIMES,
   REGIME_BY_CODE,
   type OrbitalRegime,
@@ -54,12 +58,6 @@ interface ParticleGroup extends Array<ParticlePoint> {
   color: string;
   /** Set by three-globe's data binder when the Points object is created. */
   __threeObjParticles?: Points;
-}
-
-interface OrbitPathPoint {
-  lat: number;
-  lng: number;
-  alt: number;
 }
 
 interface OrbitPath {
@@ -1261,7 +1259,7 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
           }
         }
 
-        // Selected satellite's 100-minute trajectory.
+        // Selected satellite's one-period trajectory.
         const predictionVersion = currentProps.predictionVersionRef.current;
         if (
           selectionDirtyRef.current ||
@@ -1274,37 +1272,16 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
             prediction &&
             prediction.satelliteIndex === selected
           ) {
-            const points: OrbitPathPoint[] = [];
-
-            for (let index = 0; index < prediction.count; index += 1) {
-              const offset = index * 3;
-              const latitude = prediction.buffer[offset];
-              const longitude = prediction.buffer[offset + 1];
-              const altitudeKm = prediction.buffer[offset + 2];
-
-              if (
-                Number.isFinite(latitude) &&
-                Number.isFinite(longitude) &&
-                Number.isFinite(altitudeKm)
-              ) {
-                points.push({
-                  lat: latitude,
-                  lng: longitude,
-                  alt: altitudeToGlobeUnits(altitudeKm),
-                });
-              }
-            }
-
+            const segments = predictionSegments(
+              prediction.buffer,
+              prediction.count,
+            );
             currentGlobe.pathsData(
-              points.length > 1
-                ? [
-                    {
-                      satelliteIndex: selected,
-                      regime: prediction.regime,
-                      points,
-                    },
-                  ]
-                : [],
+              segments.map((points) => ({
+                satelliteIndex: selected,
+                regime: prediction.regime,
+                points,
+              })),
             );
           } else {
             currentGlobe.pathsData([]);

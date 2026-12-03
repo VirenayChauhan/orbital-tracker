@@ -27,12 +27,7 @@ export const REGIME_COLORS: Record<OrbitalRegime, string> = {
 export const PREDICTION_DURATION_MINUTES = 100;
 export const PREDICTION_STEP_SECONDS = 60;
 
-/**
- * MEO/GEO ground tracks are either very long or effectively stationary.
- * Request one full day in an inertial (fixed-GMST) frame so their orbital
- * path is visible as a complete ring around the globe.
- */
-export const ORBIT_PATH_DURATION_MINUTES = 1440;
+/** Target sample spacing for higher-altitude inertial trajectories. */
 export const ORBIT_PATH_STEP_SECONDS = 300;
 
 export const SPEED_OPTIONS = [1, 10, 100, 500] as const;

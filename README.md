@@ -97,10 +97,10 @@ orbital-tracker/
    imperatively; React never re-renders on satellite motion.
 6. Selecting a satellite (particle click or search) sends `select` + `predict`
    requests, flies the camera to the object, and opens the Mission Control
-   drawer. LEO prediction returns 101 points covering 100 minutes at
-   one-minute steps. MEO/GEO prediction uses a fixed-GMST inertial frame and
-   returns 289 points over 24 hours, producing a complete orbit ring (a GEO
-   ground track would otherwise be a single point). The selected path uses
+   drawer. Each prediction covers one TLE-derived orbital period, with 97–289
+   samples. LEO uses an Earth-fixed trajectory; MEO/GEO use a fixed-GMST
+   inertial trajectory (a GEO Earth-fixed track would otherwise be nearly
+   stationary). The selected path uses
    `pathsData`; the nadir footprint uses `ringsData`.
 7. Play/Pause, speed multipliers, and Reset to Live drive the simulation
    clock; the clock ref advances in a rAF loop while the UI only re-renders
@@ -116,7 +116,7 @@ orbital-tracker/
 - **Search or click a satellite** to pin a pulsing highlight reticle, live
   callsign/altitude tag, and label to it, along with its gradient trajectory
   and ground footprint. MEO/GEO selections frame the full orbit ring; LEO
-  selections keep the close 100-minute ground track.
+  selections keep the close Earth-fixed trajectory.
 - **Follow Satellite** locks the camera smoothly to the target; **Clear Target**
   or `Esc` releases it.
 - The procedural Earth map includes shaded continents, cyan coastlines, and
@@ -133,7 +133,7 @@ All messages are defined in `src/types/satellite.ts`.
 | main → worker | `init` | Parse TLEs once, return names/NORAD IDs/regimes/period/inclination |
 | main → worker | `select` | Track the inspected satellite |
 | main → worker | `propagate` | Fill a transferred position buffer |
-| main → worker | `predict` | 100-minute forward trajectory |
+| main → worker | `predict` | One-period forward trajectory |
 | worker → main | `ready` | Catalog metadata + parse time |
 | worker → main | `positions` | Transferred `[lat,lng,alt]` buffer + compute ms |
 | worker → main | `prediction` | Transferred trajectory buffer |

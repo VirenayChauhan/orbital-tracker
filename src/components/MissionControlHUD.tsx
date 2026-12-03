@@ -221,8 +221,8 @@ export function MissionControlHUD({
           <TargetIcon className="h-3.5 w-3.5 shrink-0 text-cyan-400/70" />
           <p className="font-mono text-[9px] leading-relaxed text-slate-500">
             {meta.regime === "LEO"
-              ? "100-minute ground track"
-              : "24-hour inertial orbit ring"}{" "}
+              ? "One-period Earth-fixed track"
+              : "One-period inertial trajectory"}{" "}
             · nadir footprint
           </p>
         </div>

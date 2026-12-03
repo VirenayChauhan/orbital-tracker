@@ -196,7 +196,7 @@ export class PropagatorEngine {
 
     const stepCount = Math.max(
       1,
-      Math.floor((durationMinutes * 60) / stepSeconds),
+      Math.round((durationMinutes * 60) / stepSeconds),
     );
     const count = stepCount + 1;
     const buffer = new Float32Array(count * POSITION_COMPONENTS);

@@ -3,12 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 
-import {
-  ORBIT_PATH_DURATION_MINUTES,
-  ORBIT_PATH_STEP_SECONDS,
-  PREDICTION_DURATION_MINUTES,
-  PREDICTION_STEP_SECONDS,
-} from "@/lib/constants";
+import { predictionPlan } from "@/lib/satellite/prediction-plan";
 import {
   loadTleDataWithStatus,
   type TleCacheState,
@@ -144,7 +139,7 @@ export function useSatelliteWorker(): SatelliteWorkerApi {
           frameVersionRef.current += 1;
           computeMsRef.current = message.computeMs;
 
-          if (message.selectedState) {
+          if (message.selectedState?.index === selectedIndexRef.current) {
             selectedStateRef.current = message.selectedState;
           }
           break;
@@ -251,20 +246,17 @@ export function useSatelliteWorker(): SatelliteWorkerApi {
 
       const regime =
         REGIME_BY_CODE[catalogRef.current.regimes[satelliteIndex]] ?? "LEO";
-      const useOrbitRing = regime === "MEO" || regime === "GEO";
+      const plan = predictionPlan(
+        regime,
+        catalogRef.current.periodsMinutes[satelliteIndex],
+      );
 
       const request: WorkerRequest = {
         type: "predict",
         requestId: ++predictionRequestIdRef.current,
         satelliteIndex,
         startTimeMs,
-        durationMinutes: useOrbitRing
-          ? ORBIT_PATH_DURATION_MINUTES
-          : PREDICTION_DURATION_MINUTES,
-        stepSeconds: useOrbitRing
-          ? ORBIT_PATH_STEP_SECONDS
-          : PREDICTION_STEP_SECONDS,
-        frame: useOrbitRing ? "inertial" : "ground",
+        ...plan,
       };
       worker.postMessage(request);
     },
