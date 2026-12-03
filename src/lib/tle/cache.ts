@@ -130,18 +130,26 @@ export async function writeTleCache(payload: TleApiResponse): Promise<void> {
   writeLocalStorage(entry);
 }
 
+export type TleCacheState = "network" | "cache";
+
+export interface TleLoadResult {
+  payload: TleApiResponse;
+  /** Whether this session is reading a fresh network payload or a cache. */
+  cacheState: TleCacheState;
+}
+
 /**
  * Load the TLE catalog from the browser cache when fresh, otherwise fetch
  * `/api/tle` and persist it. Expired cache entries are used as an offline
  * fallback if the network request fails.
  */
-export async function loadTleData(
+export async function loadTleDataWithStatus(
   fetchImpl: typeof fetch = fetch,
-): Promise<TleApiResponse> {
+): Promise<TleLoadResult> {
   const cached = await readTleCache();
 
   if (cached && isFresh(cached)) {
-    return cached.payload;
+    return { payload: cached.payload, cacheState: "cache" };
   }
 
   try {
@@ -156,11 +164,18 @@ export async function loadTleData(
     }
 
     await writeTleCache(payload);
-    return payload;
+    return { payload, cacheState: "network" };
   } catch (error) {
     if (cached) {
-      return cached.payload;
+      return { payload: cached.payload, cacheState: "cache" };
     }
     throw error;
   }
+}
+
+export async function loadTleData(
+  fetchImpl: typeof fetch = fetch,
+): Promise<TleApiResponse> {
+  const result = await loadTleDataWithStatus(fetchImpl);
+  return result.payload;
 }

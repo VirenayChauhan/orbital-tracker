@@ -22,6 +22,8 @@ export interface LoadedCatalog {
   names: string[];
   noradIds: Uint32Array;
   regimes: Uint8Array;
+  periodsMinutes: Float32Array;
+  inclinationsDeg: Float32Array;
   parseMs: number;
 }
 
@@ -63,6 +65,8 @@ export class PropagatorEngine {
     const names: string[] = [];
     const noradIds: number[] = [];
     const regimeCodes: number[] = [];
+    const periodsMinutes: number[] = [];
+    const inclinationsDeg: number[] = [];
 
     for (const tle of tles) {
       try {
@@ -75,6 +79,10 @@ export class PropagatorEngine {
         names.push(tle.name);
         noradIds.push(tle.noradId);
         regimeCodes.push(regimeCodeFromMeanMotion(satrec.no));
+        periodsMinutes.push(
+          satrec.no > 0 ? (2 * Math.PI) / satrec.no : Number.NaN,
+        );
+        inclinationsDeg.push((satrec.inclo * 180) / Math.PI);
       } catch {
         // A single malformed TLE must not take down the whole catalog.
       }
@@ -93,6 +101,8 @@ export class PropagatorEngine {
       // and the engine must keep its own regime lookup table intact.
       regimes: this.regimes.slice(),
       noradIds: Uint32Array.from(noradIds),
+      periodsMinutes: Float32Array.from(periodsMinutes),
+      inclinationsDeg: Float32Array.from(inclinationsDeg),
       parseMs: performance.now() - startedAt,
     };
   }

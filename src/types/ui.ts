@@ -1,5 +1,7 @@
 import type { OrbitalRegime, TleSource } from "@/types/satellite";
 
+export type TleLinkStatus = "live" | "cached" | "fallback";
+
 /** Client-side catalog metadata returned by the worker's `ready` message. */
 export interface SatelliteCatalog {
   count: number;
@@ -7,8 +9,12 @@ export interface SatelliteCatalog {
   noradIds: Uint32Array;
   /** One REGIME_CODE per satellite. */
   regimes: Uint8Array;
+  /** Per-object Keplerian details derived from the TLE. */
+  periodsMinutes: Float32Array;
+  inclinationsDeg: Float32Array;
   source: TleSource;
   fetchedAt: string;
+  linkStatus: TleLinkStatus;
 }
 
 export type RegimeVisibility = Record<OrbitalRegime, boolean>;
@@ -20,6 +26,8 @@ export interface SelectedSatelliteMeta {
   name: string;
   noradId: number;
   regime: OrbitalRegime;
+  periodMinutes: number;
+  inclinationDeg: number;
 }
 
 export interface PredictionFrame {

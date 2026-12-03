@@ -103,6 +103,9 @@ export interface WorkerReadyResponse {
   noradIds: Uint32Array;
   /** One REGIME_CODE per satellite. */
   regimes: Uint8Array;
+  /** Orbital period and inclination derived from each TLE. */
+  periodsMinutes: Float32Array;
+  inclinationsDeg: Float32Array;
   parseMs: number;
 }
 

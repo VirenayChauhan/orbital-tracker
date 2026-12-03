@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { HelpIcon } from "@/components/icons";
 import { LayerToggles } from "@/components/LayerToggles";
 import { MissionControlHUD } from "@/components/MissionControlHUD";
 import { SearchBar } from "@/components/SearchBar";
@@ -42,6 +43,8 @@ export default function HomePage() {
   const [visibleRegimes, setVisibleRegimes] =
     useState<RegimeVisibility>(INITIAL_VISIBILITY);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
 
   const counts = useMemo(() => countRegimes(tracker.catalog), [tracker.catalog]);
   const visibleCount = useMemo(
@@ -62,6 +65,8 @@ export default function HomePage() {
         `NORAD ${catalog.noradIds[selectedIndex] ?? "unknown"}`,
       noradId: catalog.noradIds[selectedIndex] ?? 0,
       regime: regimeForIndex(catalog, selectedIndex),
+      periodMinutes: catalog.periodsMinutes[selectedIndex] ?? Number.NaN,
+      inclinationDeg: catalog.inclinationsDeg[selectedIndex] ?? Number.NaN,
     };
   }, [selectedIndex, tracker.catalog]);
 
@@ -71,6 +76,7 @@ export default function HomePage() {
   const handleSelectSatellite = useCallback(
     (satelliteIndex: number | null) => {
       setSelectedIndex(satelliteIndex);
+      setIsFollowing(false);
       selectSatellite(satelliteIndex, simTimeRef.current);
     },
     [selectSatellite, simTimeRef],
@@ -79,17 +85,36 @@ export default function HomePage() {
   const handleSearchSelect = useCallback(
     (satelliteIndex: number) => {
       setSelectedIndex(satelliteIndex);
+      setIsFollowing(false);
       selectSatellite(satelliteIndex, simTimeRef.current);
       globeRef.current?.focusSatellite(satelliteIndex);
     },
     [selectSatellite, simTimeRef],
   );
 
+  const handleClearTarget = useCallback(() => {
+    setSelectedIndex(null);
+    setIsFollowing(false);
+    selectSatellite(null, simTimeRef.current);
+  }, [selectSatellite, simTimeRef]);
+
+  const handleToggleFollow = useCallback(() => {
+    setIsFollowing((current) => !current);
+  }, []);
+
   const handleToggleRegime = useCallback((regime: OrbitalRegime) => {
     setVisibleRegimes((current) => ({
       ...current,
       [regime]: !current[regime],
     }));
+  }, []);
+
+  const handleSetAllRegimes = useCallback((nextVisible: boolean) => {
+    setVisibleRegimes({
+      LEO: nextVisible,
+      MEO: nextVisible,
+      GEO: nextVisible,
+    });
   }, []);
 
   useEffect(() => {
@@ -108,6 +133,7 @@ export default function HomePage() {
       }
 
       setSelectedIndex(null);
+      setIsFollowing(false);
       selectSatellite(null, simTimeRef.current);
     };
 
@@ -128,6 +154,7 @@ export default function HomePage() {
         visibleRegimes={visibleRegimes}
         simTimeRef={simulation.simTimeRef}
         isPlaying={simulation.isPlaying}
+        isFollowing={isFollowing}
         speed={simulation.speed}
         requestPropagation={tracker.requestPropagation}
         requestPrediction={tracker.requestPrediction}
@@ -139,8 +166,8 @@ export default function HomePage() {
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-40 bg-gradient-to-t from-slate-950/70 to-transparent" />
 
       <div className="pointer-events-none absolute inset-0 z-10">
-        <div className="absolute inset-x-3 top-3 flex flex-col gap-3 sm:inset-x-4 sm:top-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="panel-enter pointer-events-auto w-full space-y-3 sm:w-72">
+        <div className="absolute inset-x-3 top-3 flex items-start gap-2 sm:inset-x-4 sm:top-4">
+          <div className="panel-enter pointer-events-auto w-[calc(100vw-8.25rem)] space-y-2 sm:w-80">
             <SearchBar
               names={tracker.catalog?.names ?? null}
               noradIds={tracker.catalog?.noradIds ?? null}
@@ -151,15 +178,16 @@ export default function HomePage() {
               counts={counts}
               visible={visibleRegimes}
               onToggle={handleToggleRegime}
+              onSetAll={handleSetAllRegimes}
             />
           </div>
 
-          <div className="panel-enter pointer-events-auto w-full sm:w-64">
+          <div className="panel-enter pointer-events-auto ml-auto w-[6.25rem] shrink-0 sm:w-64">
             <TelemetryBadge
               telemetryRef={telemetryRef}
               visibleCount={visibleCount}
               totalCount={tracker.catalog?.count ?? 0}
-              source={tracker.catalog?.source ?? null}
+              linkStatus={tracker.catalog?.linkStatus ?? null}
               isLoading={tracker.status === "loading"}
             />
           </div>
@@ -175,11 +203,13 @@ export default function HomePage() {
         </div>
 
         {selectedMeta && (
-          <div className="pointer-events-auto absolute inset-x-3 bottom-28 sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-40 sm:w-80">
+          <div className="pointer-events-auto absolute inset-x-3 bottom-28 max-h-[52vh] sm:inset-x-auto sm:bottom-28 sm:right-4 sm:top-28 sm:max-h-none sm:w-[22rem]">
             <MissionControlHUD
               meta={selectedMeta}
               selectedStateRef={tracker.selectedStateRef}
-              onClose={() => handleSelectSatellite(null)}
+              isFollowing={isFollowing}
+              onToggleFollow={handleToggleFollow}
+              onClose={handleClearTarget}
             />
           </div>
         )}
@@ -187,6 +217,7 @@ export default function HomePage() {
         <div className="pointer-events-auto absolute inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:w-auto sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2">
           <TimeControlBar
             isPlaying={simulation.isPlaying}
+            isLive={simulation.isLive}
             speed={simulation.speed}
             simTimeRef={simulation.simTimeRef}
             onTogglePlay={simulation.togglePlay}
@@ -196,32 +227,71 @@ export default function HomePage() {
         </div>
 
         <div className="absolute bottom-5 left-5 hidden items-center gap-2 text-[10px] text-slate-600 xl:flex">
-          <span>Drag to orbit 360°</span>
+          <span>Drag to orbit</span>
           <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
           <span>Scroll to zoom</span>
-          <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
-          <span>Shift + scroll to spin</span>
           <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
           <span>Right-drag to pan</span>
           <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
           <button
             type="button"
-            onClick={() => globeRef.current?.resetView()}
-            className="pointer-events-auto rounded-md border border-slate-800 bg-slate-900/70 px-2 py-0.5 text-[9px] text-slate-400 transition-colors hover:border-sky-400/40 hover:text-sky-200"
+            onClick={() => {
+              setIsFollowing(false);
+              globeRef.current?.resetView();
+            }}
+            className="pointer-events-auto rounded-md border border-slate-800 bg-slate-900/70 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-slate-400 transition-colors hover:border-cyan-400/40 hover:text-cyan-200"
           >
             Reset view
           </button>
         </div>
-        <div className="absolute bottom-5 right-5 hidden items-center gap-1.5 text-[10px] text-slate-600 xl:flex">
-          <kbd className="rounded border border-slate-800 bg-slate-900/70 px-1.5 py-0.5 font-mono text-[9px]">
-            /
-          </kbd>
-          <span>to search</span>
-          <span className="ml-1 h-0.5 w-0.5 rounded-full bg-slate-700" />
-          <kbd className="rounded border border-slate-800 bg-slate-900/70 px-1.5 py-0.5 font-mono text-[9px]">
-            Esc
-          </kbd>
-          <span>to deselect</span>
+
+        <div className="pointer-events-auto absolute bottom-28 right-3 sm:bottom-6 sm:right-5">
+          {isHelpOpen && (
+            <div className="panel-enter absolute bottom-12 right-0 w-64 rounded-xl border border-cyan-500/20 bg-slate-950/90 p-3 shadow-[0_0_30px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.2em] text-cyan-300/80">
+                Flight controls
+              </p>
+              <dl className="mt-2.5 space-y-2 text-[10px]">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Search</dt>
+                  <dd className="flex items-center gap-1">
+                    <kbd className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] text-slate-300">
+                      /
+                    </kbd>
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Deselect</dt>
+                  <dd>
+                    <kbd className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] text-slate-300">
+                      Esc
+                    </kbd>
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Navigate results</dt>
+                  <dd className="font-mono text-[9px] text-slate-300">↑ ↓ · Enter</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Spin globe</dt>
+                  <dd className="font-mono text-[9px] text-slate-300">Shift + scroll</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Pan</dt>
+                  <dd className="font-mono text-[9px] text-slate-300">Right-drag</dd>
+                </div>
+              </dl>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsHelpOpen((open) => !open)}
+            aria-expanded={isHelpOpen}
+            aria-label="Toggle keyboard shortcuts and navigation help"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-cyan-500/20 bg-slate-950/80 text-slate-400 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-xl transition-colors hover:border-cyan-400/50 hover:text-cyan-200"
+          >
+            <HelpIcon className="h-4 w-4" />
+          </button>
         </div>
       </div>
 

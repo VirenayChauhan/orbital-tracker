@@ -8,6 +8,8 @@ import type { SpeedMultiplier } from "@/lib/constants";
 export interface SimulationClock {
   isPlaying: boolean;
   speed: SpeedMultiplier;
+  /** True only while the clock is synchronized to wall-clock UTC. */
+  isLive: boolean;
   /** Current simulation time in epoch milliseconds (UTC). */
   simTimeRef: MutableRefObject<number>;
   togglePlay: () => void;
@@ -24,6 +26,16 @@ export interface SimulationClock {
 export function useSimulationTime(): SimulationClock {
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeedState] = useState<SpeedMultiplier>(1);
+  const [isLive, setIsLive] = useState(true);
+  const isLiveRef = useRef(true);
+
+  const updateLive = useCallback((nextLive: boolean) => {
+    if (isLiveRef.current === nextLive) {
+      return;
+    }
+    isLiveRef.current = nextLive;
+    setIsLive(nextLive);
+  }, []);
 
   const simTimeRef = useRef(Date.now());
   const baseSimTimeRef = useRef(simTimeRef.current);
@@ -60,7 +72,9 @@ export function useSimulationTime(): SimulationClock {
     playingRef.current = !playingRef.current;
     simTimeRef.current = current;
     setIsPlaying(playingRef.current);
-  }, [readCurrentTime]);
+    // Pausing or resuming a warped clock no longer matches wall-clock UTC.
+    updateLive(false);
+  }, [readCurrentTime, updateLive]);
 
   const setSpeed = useCallback(
     (nextSpeed: SpeedMultiplier) => {
@@ -70,8 +84,11 @@ export function useSimulationTime(): SimulationClock {
       speedRef.current = nextSpeed;
       simTimeRef.current = current;
       setSpeedState(nextSpeed);
+      if (nextSpeed !== 1) {
+        updateLive(false);
+      }
     },
-    [readCurrentTime],
+    [readCurrentTime, updateLive],
   );
 
   const resetToLive = useCallback(() => {
@@ -79,11 +96,17 @@ export function useSimulationTime(): SimulationClock {
     baseSimTimeRef.current = now;
     baseRealTimeRef.current = performance.now();
     simTimeRef.current = now;
-  }, []);
+    speedRef.current = 1;
+    playingRef.current = true;
+    setSpeedState(1);
+    setIsPlaying(true);
+    updateLive(true);
+  }, [updateLive]);
 
   return {
     isPlaying,
     speed,
+    isLive,
     simTimeRef,
     togglePlay,
     setSpeed,

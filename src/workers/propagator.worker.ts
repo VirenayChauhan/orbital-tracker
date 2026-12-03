@@ -49,9 +49,16 @@ function handleInit(tles: readonly TleRecord[]): void {
       names: catalog.names,
       noradIds: catalog.noradIds,
       regimes: catalog.regimes,
+      periodsMinutes: catalog.periodsMinutes,
+      inclinationsDeg: catalog.inclinationsDeg,
       parseMs: catalog.parseMs,
     },
-    [catalog.noradIds.buffer, catalog.regimes.buffer],
+    [
+      catalog.noradIds.buffer,
+      catalog.regimes.buffer,
+      catalog.periodsMinutes.buffer,
+      catalog.inclinationsDeg.buffer,
+    ],
   );
 }
 

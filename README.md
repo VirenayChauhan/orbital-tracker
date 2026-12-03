@@ -113,10 +113,16 @@ orbital-tracker/
 - **Shift + scroll** to spin the globe without dragging.
 - **Right-drag** to pan the camera target.
 - **Reset view** restores the default camera and orbit target.
-- **Search or click a satellite** to pin a pulsing highlight reticle and label
-  to it, along with its trajectory and ground footprint. MEO/GEO selections
-  frame the full orbit ring; LEO selections keep the close 100-minute ground
-  track.
+- **Search or click a satellite** to pin a pulsing highlight reticle, live
+  callsign/altitude tag, and label to it, along with its gradient trajectory
+  and ground footprint. MEO/GEO selections frame the full orbit ring; LEO
+  selections keep the close 100-minute ground track.
+- **Follow Satellite** locks the camera smoothly to the target; **Clear Target**
+  or `Esc` releases it.
+- The procedural Earth map includes shaded continents, cyan coastlines, and
+  emissive city lights. No external texture requests are made.
+- Quick-pick chips, collapsible layer controls, link-status telemetry,
+  keyboard help, and the live-sync time dock keep the HUD compact on mobile.
 
 ## Worker protocol
 
@@ -124,7 +130,7 @@ All messages are defined in `src/types/satellite.ts`.
 
 | Direction | Message | Purpose |
 | --- | --- | --- |
-| main → worker | `init` | Parse TLEs once, return names/NORAD IDs/regimes |
+| main → worker | `init` | Parse TLEs once, return names/NORAD IDs/regimes/period/inclination |
 | main → worker | `select` | Track the inspected satellite |
 | main → worker | `propagate` | Fill a transferred position buffer |
 | main → worker | `predict` | 100-minute forward trajectory |

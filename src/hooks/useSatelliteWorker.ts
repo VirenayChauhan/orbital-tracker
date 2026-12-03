@@ -9,7 +9,10 @@ import {
   PREDICTION_DURATION_MINUTES,
   PREDICTION_STEP_SECONDS,
 } from "@/lib/constants";
-import { loadTleData } from "@/lib/tle/cache";
+import {
+  loadTleDataWithStatus,
+  type TleCacheState,
+} from "@/lib/tle/cache";
 import {
   REGIME_BY_CODE,
   type SelectedSatelliteState,
@@ -17,7 +20,11 @@ import {
   type WorkerRequest,
   type WorkerResponse,
 } from "@/types/satellite";
-import type { PredictionFrame, SatelliteCatalog } from "@/types/ui";
+import type {
+  PredictionFrame,
+  SatelliteCatalog,
+  TleLinkStatus,
+} from "@/types/ui";
 
 export type TrackerStatus = "loading" | "ready" | "error";
 
@@ -55,6 +62,7 @@ export function useSatelliteWorker(): SatelliteWorkerApi {
   const sourceRef = useRef<{
     source: TleSource;
     fetchedAt: string;
+    cacheState: TleCacheState;
   } | null>(null);
 
   const positionsRef = useRef<Float32Array | null>(null);
@@ -93,13 +101,22 @@ export function useSatelliteWorker(): SatelliteWorkerApi {
       switch (message.type) {
         case "ready": {
           const source = sourceRef.current;
+          const linkStatus: TleLinkStatus =
+            source?.source === "celestrak"
+              ? source.cacheState === "cache"
+                ? "cached"
+                : "live"
+              : "fallback";
           const nextCatalog: SatelliteCatalog = {
             count: message.count,
             names: message.names,
             noradIds: message.noradIds,
             regimes: message.regimes,
+            periodsMinutes: message.periodsMinutes,
+            inclinationsDeg: message.inclinationsDeg,
             source: source?.source ?? "fallback",
             fetchedAt: source?.fetchedAt ?? new Date().toISOString(),
+            linkStatus,
           };
 
           catalogRef.current = nextCatalog;
@@ -171,14 +188,15 @@ export function useSatelliteWorker(): SatelliteWorkerApi {
       setStatus("error");
     };
 
-    loadTleData()
-      .then((payload) => {
+    loadTleDataWithStatus()
+      .then(({ payload, cacheState }) => {
         if (cancelled) {
           return;
         }
         sourceRef.current = {
           source: payload.source,
           fetchedAt: payload.fetchedAt,
+          cacheState,
         };
         const request: WorkerRequest = {
           type: "init",

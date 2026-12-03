@@ -4,22 +4,44 @@ import { useEffect, useRef } from "react";
 import type { MutableRefObject } from "react";
 
 import { GlassPanel } from "@/components/GlassPanel";
-import type { TleSource } from "@/types/satellite";
-import type { TelemetrySnapshot } from "@/types/ui";
+import type { TelemetrySnapshot, TleLinkStatus } from "@/types/ui";
 
 interface TelemetryBadgeProps {
   telemetryRef: MutableRefObject<TelemetrySnapshot>;
   visibleCount: number;
   totalCount: number;
-  source: TleSource | null;
+  linkStatus: TleLinkStatus | null;
   isLoading: boolean;
 }
+
+const STATUS_STYLES = {
+  live: {
+    label: "LIVE",
+    pill: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
+    dot: "live-pulse bg-emerald-400",
+  },
+  cached: {
+    label: "CACHED",
+    pill: "border-cyan-400/30 bg-cyan-400/10 text-cyan-300",
+    dot: "bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]",
+  },
+  fallback: {
+    label: "FALLBACK",
+    pill: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+    dot: "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.7)]",
+  },
+  acquiring: {
+    label: "ACQUIRING",
+    pill: "border-slate-700 bg-slate-800/60 text-slate-400",
+    dot: "animate-pulse bg-slate-400",
+  },
+} as const;
 
 export function TelemetryBadge({
   telemetryRef,
   visibleCount,
   totalCount,
-  source,
+  linkStatus,
   isLoading,
 }: TelemetryBadgeProps) {
   const fpsRef = useRef<HTMLSpanElement>(null);
@@ -47,64 +69,51 @@ export function TelemetryBadge({
     return () => cancelAnimationFrame(animationFrame);
   }, [telemetryRef]);
 
-  const sourceLabel = isLoading
-    ? "ACQUIRING"
-    : source === "celestrak"
-      ? "LIVE FEED"
-      : "FALLBACK";
-
-  const sourceClasses = isLoading
-    ? "border-slate-700 bg-slate-800/60 text-slate-400"
-    : source === "celestrak"
-      ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
-      : "border-amber-400/30 bg-amber-400/10 text-amber-300";
-
-  const dotClasses = isLoading
-    ? "animate-pulse bg-slate-400"
-    : source === "celestrak"
-      ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
-      : "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.7)]";
+  const statusKey = isLoading
+    ? "acquiring"
+    : (linkStatus ?? "fallback");
+  const status = STATUS_STYLES[statusKey];
 
   return (
-    <GlassPanel className="px-3.5 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className={`h-1.5 w-1.5 rounded-full ${dotClasses}`} />
-          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+    <GlassPanel className="px-3 py-2.5 sm:px-3.5 sm:py-3">
+      <div className="flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} />
+          <span className="hidden text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-400 sm:inline">
             Telemetry
           </span>
         </div>
         <span
-          className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold tracking-wider ${sourceClasses}`}
+          className={`rounded-full border px-2 py-0.5 font-mono text-[8px] font-semibold tracking-wider sm:text-[9px] ${status.pill}`}
         >
-          {sourceLabel}
+          {status.label}
         </span>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        <div className="rounded-xl border border-slate-800/70 bg-slate-900/40 px-2.5 py-2">
-          <div className="text-[9px] uppercase tracking-wider text-slate-500">
-            Main FPS
+      <div className="mt-3 hidden grid-cols-3 gap-2 sm:grid">
+        <div className="rounded-lg border border-cyan-500/10 bg-slate-900/50 px-2.5 py-2">
+          <div className="text-[8px] uppercase tracking-[0.16em] text-slate-500">
+            FPS
           </div>
-          <div className="mt-0.5 font-mono text-base leading-none tabular-nums text-sky-300">
+          <div className="mt-1 font-mono text-base leading-none tabular-nums text-cyan-300">
             <span ref={fpsRef}>0</span>
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800/70 bg-slate-900/40 px-2.5 py-2">
-          <div className="text-[9px] uppercase tracking-wider text-slate-500">
+        <div className="rounded-lg border border-cyan-500/10 bg-slate-900/50 px-2.5 py-2">
+          <div className="text-[8px] uppercase tracking-[0.16em] text-slate-500">
             SGP4 ms
           </div>
-          <div className="mt-0.5 font-mono text-base leading-none tabular-nums text-sky-300">
+          <div className="mt-1 font-mono text-base leading-none tabular-nums text-cyan-300">
             <span ref={computeRef}>0.0</span>
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800/70 bg-slate-900/40 px-2.5 py-2">
-          <div className="text-[9px] uppercase tracking-wider text-slate-500">
-            Objects
+        <div className="rounded-lg border border-cyan-500/10 bg-slate-900/50 px-2.5 py-2">
+          <div className="text-[8px] uppercase tracking-[0.16em] text-slate-500">
+            Tracked
           </div>
-          <div className="mt-0.5 font-mono text-base leading-none tabular-nums text-slate-100">
+          <div className="mt-1 font-mono text-sm leading-none tabular-nums text-slate-100">
             {visibleCount.toLocaleString()}
-            <span className="text-[10px] text-slate-500">
+            <span className="block pt-0.5 text-[8px] text-slate-600">
               /{totalCount.toLocaleString()}
             </span>
           </div>

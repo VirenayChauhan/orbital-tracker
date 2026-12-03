@@ -79,7 +79,9 @@ interface SatelliteHighlight {
   lat: number;
   lng: number;
   alt: number;
+  altitudeKm: number;
   element: HTMLDivElement;
+  altitudeElement: HTMLSpanElement;
 }
 
 export interface GlobeCanvasProps {
@@ -92,6 +94,7 @@ export interface GlobeCanvasProps {
   visibleRegimes: RegimeVisibility;
   simTimeRef: MutableRefObject<number>;
   isPlaying: boolean;
+  isFollowing: boolean;
   speed: SpeedMultiplier;
   requestPropagation: (timeMs: number) => void;
   requestPrediction: (satelliteIndex: number, startTimeMs: number) => void;
@@ -173,6 +176,356 @@ function createStarfieldDataUrl(): string {
   return canvas.toDataURL("image/png");
 }
 
+type LngLat = readonly [number, number];
+
+const LANDMASSES: ReadonlyArray<readonly LngLat[]> = [
+  // North America, including Central America and the Arctic islands.
+  [
+    [-168, 72], [-153, 70], [-141, 60], [-132, 56], [-128, 50],
+    [-124, 43], [-118, 33], [-111, 29], [-106, 23], [-98, 17],
+    [-91, 16], [-87, 21], [-83, 22], [-82, 26], [-80, 31], [-76, 35],
+    [-74, 40], [-68, 44], [-61, 47], [-56, 52], [-60, 58], [-68, 61],
+    [-78, 68], [-91, 72], [-107, 74], [-124, 72], [-141, 70],
+  ],
+  // South America.
+  [
+    [-81, 12], [-73, 12], [-64, 10], [-55, 6], [-48, 1], [-43, -3],
+    [-36, -7], [-38, -15], [-41, -22], [-48, -28], [-53, -34],
+    [-59, -40], [-66, -55], [-71, -55], [-74, -46], [-75, -36],
+    [-73, -26], [-77, -16], [-81, -6], [-80, 4],
+  ],
+  // Africa.
+  [
+    [-17, 36], [-3, 36], [10, 37], [23, 33], [33, 31], [35, 23],
+    [43, 13], [51, 12], [46, 3], [43, -4], [40, -12], [35, -20],
+    [31, -29], [21, -35], [13, -34], [8, -28], [2, -22], [-4, -16],
+    [-9, -7], [-14, 3], [-17, 14], [-16, 25],
+  ],
+  // Europe and Asia.
+  [
+    [-10, 36], [-10, 44], [-6, 48], [-10, 53], [-6, 58], [4, 58],
+    [5, 64], [14, 70], [28, 72], [44, 68], [59, 70], [78, 73],
+    [99, 76], [119, 73], [139, 70], [158, 66], [176, 63], [178, 57],
+    [166, 54], [159, 47], [146, 44], [140, 39], [131, 42], [126, 35],
+    [122, 30], [116, 22], [110, 20], [108, 12], [105, 5], [100, 2],
+    [96, 9], [91, 22], [86, 20], [81, 8], [77, 8], [73, 19],
+    [69, 23], [62, 25], [58, 20], [52, 16], [46, 13], [41, 15],
+    [36, 29], [31, 35], [26, 40], [21, 40], [16, 38], [11, 44],
+    [6, 43], [1, 40],
+  ],
+  // Australia.
+  [
+    [113, -22], [114, -28], [119, -34], [128, -32], [135, -35],
+    [141, -38], [148, -38], [153, -32], [153, -26], [147, -19],
+    [142, -11], [135, -12], [131, -15], [125, -15], [120, -18],
+  ],
+  // Greenland.
+  [
+    [-52, 60], [-43, 60], [-32, 68], [-22, 72], [-25, 78], [-40, 82],
+    [-56, 81], [-64, 76], [-60, 70],
+  ],
+  // Antarctica.
+  [
+    [-180, -72], [-150, -74], [-120, -73], [-90, -75], [-60, -73],
+    [-30, -75], [0, -72], [30, -74], [60, -71], [90, -73],
+    [120, -72], [150, -74], [180, -72], [180, -90], [-180, -90],
+  ],
+  // United Kingdom and Ireland.
+  [
+    [-8, 51], [-6, 55], [-5, 58], [-2, 58], [0, 54], [-1, 51],
+  ],
+  // Japan.
+  [
+    [130, 31], [133, 34], [137, 35], [140, 38], [141, 43], [145, 44],
+    [143, 39], [140, 35], [136, 33],
+  ],
+  // Madagascar.
+  [
+    [48, -13], [50, -16], [49, -23], [46, -26], [44, -21], [45, -16],
+  ],
+  // New Zealand.
+  [
+    [166, -35], [171, -36], [175, -39], [178, -42], [175, -44],
+    [170, -42], [167, -40],
+  ],
+  // Indonesia / maritime southeast Asia.
+  [
+    [95, 5], [103, 2], [110, -2], [116, -4], [123, -7], [132, -5],
+    [140, -7], [146, -8], [141, -3], [131, 1], [121, 0], [112, 3],
+    [105, 6],
+  ],
+];
+
+const CITY_CENTERS: ReadonlyArray<LngLat> = [
+  [-74, 40.7], [-118.2, 34], [-87.6, 41.8], [-99.1, 19.4],
+  [-46.6, -23.5], [-58.4, -34.6], [-0.1, 51.5], [2.35, 48.85],
+  [13.4, 52.5], [37.6, 55.75], [31.2, 30], [28, -26.2],
+  [72.9, 19.1], [77.2, 28.6], [103.8, 1.35], [116.4, 39.9],
+  [121.5, 31.2], [139.7, 35.7], [127, 37.6], [151.2, -33.9],
+  [-79.4, 43.7], [-123.1, 49.3], [-70.6, -33.4], [18.4, -33.9],
+];
+
+interface CityLight {
+  x: number;
+  y: number;
+  radius: number;
+  alpha: number;
+}
+
+function seededRandom(seed: number): () => number {
+  let value = seed;
+  return () => {
+    value = (value * 16807) % 2147483647;
+    return (value - 1) / 2147483646;
+  };
+}
+
+function appendPolygon(
+  context: CanvasRenderingContext2D,
+  polygon: readonly LngLat[],
+  width: number,
+  height: number,
+): void {
+  polygon.forEach(([lng, lat], index) => {
+    const x = ((lng + 180) / 360) * width;
+    const y = ((90 - lat) / 180) * height;
+    if (index === 0) {
+      context.moveTo(x, y);
+    } else {
+      context.lineTo(x, y);
+    }
+  });
+  context.closePath();
+}
+
+function pointInPolygon(
+  lng: number,
+  lat: number,
+  polygon: readonly LngLat[],
+): boolean {
+  let inside = false;
+  for (
+    let index = 0, previous = polygon.length - 1;
+    index < polygon.length;
+    previous = index, index += 1
+  ) {
+    const [xi, yi] = polygon[index];
+    const [xj, yj] = polygon[previous];
+    const intersects =
+      yi > lat !== yj > lat &&
+      lng < ((xj - xi) * (lat - yi)) / (yj - yi + Number.EPSILON) + xi;
+    if (intersects) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function createCityLights(width: number, height: number): CityLight[] {
+  const random = seededRandom(0x9e3779b9);
+  const lights: CityLight[] = [];
+
+  for (const [lng, lat] of CITY_CENTERS) {
+    const count = 10 + Math.floor(random() * 12);
+    for (let index = 0; index < count; index += 1) {
+      const lightLng = lng + (random() - 0.5) * 7;
+      const lightLat = lat + (random() - 0.5) * 4;
+      lights.push({
+        x: ((lightLng + 180) / 360) * width,
+        y: ((90 - lightLat) / 180) * height,
+        radius: 1.5 + random() * 4.5,
+        alpha: 0.25 + random() * 0.65,
+      });
+    }
+  }
+
+  for (let index = 0; index < 650; index += 1) {
+    const lng = random() * 360 - 180;
+    const lat = random() * 130 - 55;
+    if (!LANDMASSES.some((polygon) => pointInPolygon(lng, lat, polygon))) {
+      continue;
+    }
+    lights.push({
+      x: ((lng + 180) / 360) * width,
+      y: ((90 - lat) / 180) * height,
+      radius: 0.5 + random() * 1.8,
+      alpha: 0.08 + random() * 0.3,
+    });
+  }
+
+  return lights;
+}
+
+/**
+ * Procedural Earth albedo + emissive city-light map. The simplified vector
+ * coastlines are rendered locally into an equirectangular texture, avoiding
+ * external image requests while giving the globe real geographic structure.
+ */
+function createEarthTextures(): {
+  map: CanvasTexture;
+  cityLights: CanvasTexture;
+} {
+  const width = 2048;
+  const height = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+
+  const lightsCanvas = document.createElement("canvas");
+  lightsCanvas.width = width;
+  lightsCanvas.height = height;
+  const lightsContext = lightsCanvas.getContext("2d");
+
+  if (!context || !lightsContext) {
+    const empty = new CanvasTexture(canvas);
+    return { map: empty, cityLights: empty };
+  }
+
+  const ocean = context.createRadialGradient(
+    width * 0.42,
+    height * 0.38,
+    0,
+    width * 0.5,
+    height * 0.5,
+    width * 0.72,
+  );
+  ocean.addColorStop(0, "#081527");
+  ocean.addColorStop(0.45, "#040d1b");
+  ocean.addColorStop(1, "#030712");
+  context.fillStyle = ocean;
+  context.fillRect(0, 0, width, height);
+
+  // Barely visible ocean graticule, baked into the texture.
+  context.strokeStyle = "rgba(56, 189, 248, 0.045)";
+  context.lineWidth = 1;
+  for (let lng = -180; lng <= 180; lng += 30) {
+    const x = ((lng + 180) / 360) * width;
+    context.beginPath();
+    context.moveTo(x, 0);
+    context.lineTo(x, height);
+    context.stroke();
+  }
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const y = ((90 - lat) / 180) * height;
+    context.beginPath();
+    context.moveTo(0, y);
+    context.lineTo(width, y);
+    context.stroke();
+  }
+
+  // Land base and clipped elevation mottling.
+  context.beginPath();
+  for (const polygon of LANDMASSES) {
+    appendPolygon(context, polygon, width, height);
+  }
+  const landGradient = context.createLinearGradient(0, 0, 0, height);
+  landGradient.addColorStop(0, "#1a3138");
+  landGradient.addColorStop(0.38, "#102a2b");
+  landGradient.addColorStop(0.7, "#14282a");
+  landGradient.addColorStop(1, "#1a272d");
+  context.fillStyle = landGradient;
+  context.fill();
+
+  const random = seededRandom(0x51f15eed);
+  context.save();
+  context.beginPath();
+  for (const polygon of LANDMASSES) {
+    appendPolygon(context, polygon, width, height);
+  }
+  context.clip();
+  const terrainColors = [
+    "rgba(41, 74, 67, 0.22)",
+    "rgba(51, 78, 76, 0.16)",
+    "rgba(26, 56, 56, 0.28)",
+    "rgba(63, 82, 77, 0.12)",
+    "rgba(16, 39, 43, 0.32)",
+  ];
+  for (let index = 0; index < 1800; index += 1) {
+    const x = random() * width;
+    const y = random() * height;
+    const radiusX = 6 + random() * 55;
+    const radiusY = 4 + random() * 32;
+    context.beginPath();
+    context.fillStyle = terrainColors[index % terrainColors.length];
+    context.ellipse(x, y, radiusX, radiusY, random() * Math.PI, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+
+  // Coastal glow followed by a crisp cyan coastline.
+  for (const pass of [
+    { width: 4, color: "rgba(14, 165, 233, 0.12)", blur: 8 },
+    { width: 1.1, color: "rgba(103, 232, 249, 0.68)", blur: 0 },
+  ]) {
+    context.save();
+    context.lineWidth = pass.width;
+    context.strokeStyle = pass.color;
+    context.shadowColor = "rgba(34, 211, 238, 0.55)";
+    context.shadowBlur = pass.blur;
+    for (const polygon of LANDMASSES) {
+      context.beginPath();
+      appendPolygon(context, polygon, width, height);
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  lightsContext.fillStyle = "#000000";
+  lightsContext.fillRect(0, 0, width, height);
+
+  const cityLights = createCityLights(width, height);
+  for (const light of cityLights) {
+    const glow = context.createRadialGradient(
+      light.x,
+      light.y,
+      0,
+      light.x,
+      light.y,
+      light.radius * 2.4,
+    );
+    glow.addColorStop(0, `rgba(255, 220, 164, ${light.alpha})`);
+    glow.addColorStop(0.35, `rgba(251, 191, 36, ${light.alpha * 0.5})`);
+    glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+    context.fillStyle = glow;
+    context.fillRect(
+      light.x - light.radius * 2.4,
+      light.y - light.radius * 2.4,
+      light.radius * 4.8,
+      light.radius * 4.8,
+    );
+
+    const emissive = lightsContext.createRadialGradient(
+      light.x,
+      light.y,
+      0,
+      light.x,
+      light.y,
+      light.radius * 1.8,
+    );
+    emissive.addColorStop(0, `rgba(255, 236, 196, ${light.alpha})`);
+    emissive.addColorStop(0.3, `rgba(255, 190, 92, ${light.alpha * 0.7})`);
+    emissive.addColorStop(1, "rgba(0, 0, 0, 0)");
+    lightsContext.fillStyle = emissive;
+    lightsContext.fillRect(
+      light.x - light.radius * 1.8,
+      light.y - light.radius * 1.8,
+      light.radius * 3.6,
+      light.radius * 3.6,
+    );
+  }
+
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const cityLightsTexture = new CanvasTexture(lightsCanvas);
+  cityLightsTexture.colorSpace = SRGBColorSpace;
+  cityLightsTexture.anisotropy = 8;
+
+  return { map, cityLights: cityLightsTexture };
+}
+
 /** Soft circular sprite used by the additive satellite glow layer. */
 function createParticleSprite(): CanvasTexture {
   const size = 64;
@@ -204,10 +557,15 @@ function createParticleSprite(): CanvasTexture {
   return texture;
 }
 
+interface HighlightElements {
+  element: HTMLDivElement;
+  altitudeElement: HTMLSpanElement;
+}
+
 function createHighlightElement(
   name: string,
   noradId: number,
-): HTMLDivElement {
+): HighlightElements {
   const anchor = document.createElement("div");
   anchor.style.width = "0";
   anchor.style.height = "0";
@@ -216,6 +574,20 @@ function createHighlightElement(
   const content = document.createElement("div");
   content.className = "satellite-highlight";
 
+  const badge = document.createElement("span");
+  badge.className = "satellite-highlight__tag";
+
+  const callsign = document.createElement("span");
+  callsign.className = "satellite-highlight__callsign";
+  callsign.textContent = name;
+
+  const altitude = document.createElement("span");
+  altitude.className = "satellite-highlight__altitude";
+  const altitudeValue = document.createElement("span");
+  altitudeValue.textContent = "—";
+  altitude.append("ALT ", altitudeValue, " KM");
+  badge.append(callsign, altitude);
+
   const ring = document.createElement("span");
   ring.className = "satellite-highlight__ring";
 
@@ -223,9 +595,9 @@ function createHighlightElement(
   label.className = "satellite-highlight__label";
   label.textContent = `${name} · NORAD ${noradId}`;
 
-  content.append(ring, label);
+  content.append(badge, ring, label);
   anchor.appendChild(content);
-  return anchor;
+  return { element: anchor, altitudeElement: altitudeValue };
 }
 
 function createParticleGroup(regime: OrbitalRegime): ParticleGroup {
@@ -259,7 +631,12 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
     const containerRef = useRef<HTMLDivElement>(null);
     const globeRef = useRef<GlobeInstance | null>(null);
     const particleSpriteRef = useRef<CanvasTexture | null>(null);
+    const earthTexturesRef = useRef<{
+      map: CanvasTexture;
+      cityLights: CanvasTexture;
+    } | null>(null);
     const highlightRef = useRef<SatelliteHighlight | null>(null);
+    const followRef = useRef(props.isFollowing);
     const propsRef = useRef(props);
 
     const catalogRef = useRef<SatelliteCatalog | null>(null);
@@ -528,6 +905,10 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
     }, [props.isPlaying]);
 
     useEffect(() => {
+      followRef.current = props.isFollowing;
+    }, [props.isFollowing]);
+
+    useEffect(() => {
       catalogRef.current = props.catalog;
       if (props.catalog) {
         buildCatalog(props.catalog);
@@ -542,6 +923,13 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
 
       const particleSprite = createParticleSprite();
       particleSpriteRef.current = particleSprite;
+      const earthTextures = createEarthTextures();
+      earthTexturesRef.current = earthTextures;
+
+      const keyLight = new DirectionalLight(0xffffff, 2.1);
+      keyLight.position.set(250, 160, 220);
+      const rimLight = new DirectionalLight(0x7dd3fc, 1.05);
+      rimLight.position.set(-260, 90, -190);
 
       const globe = new Globe(container, {
         animateIn: false,
@@ -549,20 +937,25 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
       })
         .backgroundColor("#020617")
         .showGlobe(true)
-        .showGraticules(true)
+        .showGraticules(false)
         .showAtmosphere(true)
-        .atmosphereColor("#38bdf8")
-        .atmosphereAltitude(0.15)
+        .atmosphereColor("#0ea5e9")
+        .atmosphereAltitude(0.18)
         .globeMaterial(
           new MeshPhongMaterial({
-            color: "#0b1220",
-            emissive: "#020617",
-            shininess: 6,
+            color: "#ffffff",
+            map: earthTextures.map,
+            emissive: "#b87936",
+            emissiveMap: earthTextures.cityLights,
+            emissiveIntensity: 0.75,
+            specular: "#164e63",
+            shininess: 9,
           }),
         )
         .lights([
-          new AmbientLight(0xffffff, 1.0),
-          new DirectionalLight(0xffffff, 1.6),
+          new AmbientLight(0x94a3b8, 0.42),
+          keyLight,
+          rimLight,
         ])
         .particlesList((object) => object as ParticlePoint[])
         .particleLat((object) => (object as ParticlePoint).lat)
@@ -579,20 +972,25 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
         .htmlLng((object) => (object as SatelliteHighlight).lng)
         .htmlAltitude((object) => (object as SatelliteHighlight).alt)
         .htmlElement((object) => (object as SatelliteHighlight).element)
+        .htmlElementVisibilityModifier((element, isVisible) => {
+          element.style.opacity = isVisible ? "1" : "0";
+        })
         .htmlTransitionDuration(0)
         .pathPoints((object) => (object as OrbitPath).points)
         .pathPointLat((point: OrbitPathPoint) => point.lat)
         .pathPointLng((point: OrbitPathPoint) => point.lng)
         .pathPointAlt((point: OrbitPathPoint) => point.alt)
-        .pathColor(
-          (object: object) => REGIME_COLORS[(object as OrbitPath).regime],
-        )
+        .pathColor(() => [
+          "#38bdf8",
+          "#818cf8",
+          "rgba(56, 189, 248, 0.1)",
+        ])
         .pathStroke((object: object) =>
-          (object as OrbitPath).regime === "LEO" ? 1 : 1.8,
+          (object as OrbitPath).regime === "LEO" ? 1.05 : 2,
         )
-        .pathDashLength(0.02)
-        .pathDashGap(0.01)
-        .pathDashAnimateTime(6000)
+        .pathDashLength(0.026)
+        .pathDashGap(0.014)
+        .pathDashAnimateTime(3600)
         .pathTransitionDuration(0)
         .ringLat((object) => (object as FootprintRing).lat)
         .ringLng((object) => (object as FootprintRing).lng)
@@ -681,6 +1079,8 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
       let lastRingUpdateAt = -1e9;
       let lastHighlightIndex: number | null = null;
       let lastHighlightFrameVersion = -1;
+      let lastAltitudeTagAt = -1e9;
+      let lastFollowAt = performance.now();
 
       const tick = (now: number) => {
         const currentProps = propsRef.current;
@@ -760,6 +1160,36 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
           lastFrameVersion = frameVersion;
         }
 
+        // Smoothly lock the camera above the selected sub-satellite point.
+        // The user's zoom/altitude and orbit orientation are preserved.
+        if (followRef.current && selected !== null && positions) {
+          const offset = selected * 3;
+          const latitude = positions[offset];
+          const longitude = positions[offset + 1];
+
+          if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+            const currentPov = currentGlobe.pointOfView();
+            const elapsed = Math.min(now - lastFollowAt, 64);
+            const smoothing = 1 - Math.exp(-elapsed * 0.012);
+            const lngDelta =
+              ((longitude - currentPov.lng + 540) % 360) - 180;
+            const nextLat =
+              currentPov.lat + (latitude - currentPov.lat) * smoothing;
+            const nextLng = currentPov.lng + lngDelta * smoothing;
+
+            currentGlobe.controls().target.set(0, 0, 0);
+            currentGlobe.pointOfView(
+              {
+                lat: nextLat,
+                lng: nextLng,
+                altitude: currentPov.altitude,
+              },
+              0,
+            );
+          }
+        }
+        lastFollowAt = now;
+
         // Screen-space reticle + label for the searched/selected satellite.
         if (selected === null) {
           if (lastHighlightIndex !== null) {
@@ -785,18 +1215,34 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
               const noradId = currentCatalog?.noradIds[selected] ?? 0;
               const name =
                 currentCatalog?.names[selected] ?? `NORAD ${noradId}`;
+              const elements = createHighlightElement(name, noradId);
               highlight = {
                 satelliteIndex: selected,
                 lat: latitude,
                 lng: longitude,
                 alt: altitudeToGlobeUnits(altitudeKm),
-                element: createHighlightElement(name, noradId),
+                altitudeKm,
+                element: elements.element,
+                altitudeElement: elements.altitudeElement,
               };
               highlightRef.current = highlight;
+              lastAltitudeTagAt = -1e9;
             } else {
               highlight.lat = latitude;
               highlight.lng = longitude;
               highlight.alt = altitudeToGlobeUnits(altitudeKm);
+              highlight.altitudeKm = altitudeKm;
+            }
+
+            if (now - lastAltitudeTagAt >= 100) {
+              const altitudeText = altitudeKm.toLocaleString(undefined, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              });
+              if (highlight.altitudeElement.textContent !== altitudeText) {
+                highlight.altitudeElement.textContent = altitudeText;
+              }
+              lastAltitudeTagAt = now;
             }
 
             if (
@@ -921,6 +1367,9 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
         globeRef.current = null;
         particleSprite.dispose();
         particleSpriteRef.current = null;
+        earthTextures.map.dispose();
+        earthTextures.cityLights.dispose();
+        earthTexturesRef.current = null;
       };
     }, [applyPositions, focusSatellite, syncParticleGeometry]);
 

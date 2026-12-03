@@ -9,6 +9,7 @@ import { SPEED_OPTIONS, type SpeedMultiplier } from "@/lib/constants";
 
 interface TimeControlBarProps {
   isPlaying: boolean;
+  isLive: boolean;
   speed: SpeedMultiplier;
   simTimeRef: MutableRefObject<number>;
   onTogglePlay: () => void;
@@ -16,24 +17,21 @@ interface TimeControlBarProps {
   onResetToLive: () => void;
 }
 
-function formatUtcDate(epochMs: number): string {
-  return new Date(epochMs).toISOString().slice(0, 10);
-}
-
-function formatUtcTime(epochMs: number): string {
-  return `${new Date(epochMs).toISOString().slice(11, 19)} UTC`;
+function formatUtcClock(epochMs: number): string {
+  const iso = new Date(epochMs).toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
 }
 
 export function TimeControlBar({
   isPlaying,
+  isLive,
   speed,
   simTimeRef,
   onTogglePlay,
   onSetSpeed,
   onResetToLive,
 }: TimeControlBarProps) {
-  const dateRef = useRef<HTMLSpanElement>(null);
-  const timeRef = useRef<HTMLSpanElement>(null);
+  const clockRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let animationFrame = 0;
@@ -41,11 +39,8 @@ export function TimeControlBar({
 
     const tick = (now: number) => {
       if (now - lastUpdate >= 100) {
-        if (dateRef.current) {
-          dateRef.current.textContent = formatUtcDate(simTimeRef.current);
-        }
-        if (timeRef.current) {
-          timeRef.current.textContent = formatUtcTime(simTimeRef.current);
+        if (clockRef.current) {
+          clockRef.current.textContent = formatUtcClock(simTimeRef.current);
         }
         lastUpdate = now;
       }
@@ -57,12 +52,12 @@ export function TimeControlBar({
   }, [simTimeRef]);
 
   return (
-    <GlassPanel className="flex flex-wrap items-center justify-center gap-2 px-2.5 py-2 sm:gap-3 sm:px-3">
+    <GlassPanel className="flex flex-wrap items-center justify-center gap-2 rounded-full px-2.5 py-2 sm:flex-nowrap sm:gap-2.5 sm:px-3">
       <button
         type="button"
         onClick={onTogglePlay}
         aria-label={isPlaying ? "Pause simulation" : "Play simulation"}
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-sky-300 shadow-inner shadow-black/20 transition-all hover:border-sky-400/50 hover:bg-sky-400/10 hover:text-sky-200 active:scale-95"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-cyan-500/20 bg-cyan-400/10 text-cyan-300 transition-all hover:border-cyan-400/50 hover:bg-cyan-400/20 hover:text-cyan-100 active:scale-95"
       >
         {isPlaying ? (
           <PauseIcon className="h-4 w-4" />
@@ -72,7 +67,7 @@ export function TimeControlBar({
       </button>
 
       <div
-        className="flex items-center gap-0.5 rounded-xl border border-slate-800 bg-slate-900/70 p-1"
+        className="flex items-center gap-0.5 rounded-full border border-cyan-500/10 bg-slate-900/70 p-0.5"
         role="group"
         aria-label="Simulation speed"
       >
@@ -82,10 +77,10 @@ export function TimeControlBar({
             type="button"
             onClick={() => onSetSpeed(option)}
             aria-pressed={speed === option}
-            className={`rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-all active:scale-95 ${
+            className={`rounded-full px-2.5 py-1.5 font-mono text-[10px] font-semibold tabular-nums transition-all active:scale-95 ${
               speed === option
-                ? "bg-sky-400/20 text-sky-200 shadow-inner shadow-sky-400/10"
-                : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                ? "bg-cyan-400/20 text-cyan-200 shadow-[inset_0_0_12px_rgba(34,211,238,0.12)]"
+                : "text-slate-500 hover:bg-slate-800 hover:text-slate-200"
             }`}
           >
             {option}x
@@ -93,40 +88,36 @@ export function TimeControlBar({
         ))}
       </div>
 
-      <div className="hidden h-8 w-px bg-slate-800 sm:block" />
+      <div className="hidden h-7 w-px bg-cyan-500/10 sm:block" />
 
-      <div className="order-last flex w-full items-center justify-center gap-2 border-t border-slate-800/70 pt-2 sm:order-none sm:w-auto sm:justify-start sm:border-t-0 sm:pt-0">
+      <div className="order-last flex w-full items-center justify-center gap-2 border-t border-cyan-500/10 pt-2 sm:order-none sm:w-auto sm:border-t-0 sm:pt-0">
         <span
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-            isPlaying && speed === 1
+            isLive
               ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
-              : "bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.7)]"
+              : "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.75)]"
           }`}
         />
-        <div className="min-w-0 text-center sm:text-left">
-          <span
-            ref={dateRef}
-            className="block font-mono text-[9px] uppercase tracking-[0.16em] text-slate-500"
-          >
-            —
-          </span>
-          <span
-            ref={timeRef}
-            className="block font-mono text-xs tabular-nums text-slate-200"
-          >
-            —
-          </span>
-        </div>
+        <span
+          ref={clockRef}
+          className="whitespace-nowrap font-mono text-[10px] tabular-nums tracking-wide text-slate-200 sm:text-[11px]"
+        >
+          —
+        </span>
       </div>
 
       <button
         type="button"
         onClick={onResetToLive}
-        className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-[11px] font-medium text-slate-300 transition-all hover:border-emerald-400/40 hover:bg-emerald-400/10 hover:text-emerald-200 active:scale-95"
+        aria-label="Synchronize simulation to live UTC"
+        className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[10px] font-semibold tracking-wider transition-all active:scale-95 ${
+          isLive
+            ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300 shadow-[0_0_14px_rgba(52,211,153,0.16)]"
+            : "border-amber-400/50 bg-amber-400/10 text-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.18)] hover:bg-amber-400/20"
+        }`}
       >
-        <ResetIcon className="h-3.5 w-3.5" />
-        <span className="hidden md:inline">Reset to Live</span>
-        <span className="md:hidden">Live</span>
+        <ResetIcon className="h-3 w-3" />
+        LIVE
       </button>
     </GlassPanel>
   );
