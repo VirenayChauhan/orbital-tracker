@@ -182,7 +182,10 @@ export function MissionControlHUD({
           }}
         />
         <p className="text-[10px] leading-relaxed text-slate-500">
-          100-minute trajectory · nadir footprint ring
+          {meta.regime === "LEO"
+            ? "100-minute ground track"
+            : "24-hour inertial orbit ring"}{" "}
+          · nadir footprint ring
         </p>
       </div>
     </GlassPanel>

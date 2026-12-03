@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 
 import {
+  ORBIT_PATH_DURATION_MINUTES,
+  ORBIT_PATH_STEP_SECONDS,
   PREDICTION_DURATION_MINUTES,
   PREDICTION_STEP_SECONDS,
 } from "@/lib/constants";
@@ -229,13 +231,22 @@ export function useSatelliteWorker(): SatelliteWorkerApi {
         return;
       }
 
+      const regime =
+        REGIME_BY_CODE[catalogRef.current.regimes[satelliteIndex]] ?? "LEO";
+      const useOrbitRing = regime === "MEO" || regime === "GEO";
+
       const request: WorkerRequest = {
         type: "predict",
         requestId: ++predictionRequestIdRef.current,
         satelliteIndex,
         startTimeMs,
-        durationMinutes: PREDICTION_DURATION_MINUTES,
-        stepSeconds: PREDICTION_STEP_SECONDS,
+        durationMinutes: useOrbitRing
+          ? ORBIT_PATH_DURATION_MINUTES
+          : PREDICTION_DURATION_MINUTES,
+        stepSeconds: useOrbitRing
+          ? ORBIT_PATH_STEP_SECONDS
+          : PREDICTION_STEP_SECONDS,
+        frame: useOrbitRing ? "inertial" : "ground",
       };
       worker.postMessage(request);
     },

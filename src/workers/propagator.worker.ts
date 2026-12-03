@@ -84,6 +84,7 @@ function handlePredict(
   startTimeMs: number,
   durationMinutes: number,
   stepSeconds: number,
+  frame: "ground" | "inertial",
 ): void {
   const startedAt = performance.now();
   const result = engine.predict(
@@ -91,6 +92,7 @@ function handlePredict(
     startTimeMs,
     durationMinutes,
     stepSeconds,
+    frame,
   );
   const computeMs = performance.now() - startedAt;
 
@@ -130,6 +132,7 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>): void => {
           request.startTimeMs,
           request.durationMinutes,
           request.stepSeconds,
+          request.frame,
         );
         break;
       default:

@@ -77,6 +77,8 @@ export interface WorkerSelectRequest {
   satelliteIndex: number | null;
 }
 
+export type PredictionFrameMode = "ground" | "inertial";
+
 export interface WorkerPredictRequest {
   type: "predict";
   requestId: number;
@@ -84,6 +86,8 @@ export interface WorkerPredictRequest {
   startTimeMs: number;
   durationMinutes: number;
   stepSeconds: number;
+  /** Ground track, or an inertial orbit ring using a fixed GMST. */
+  frame: PredictionFrameMode;
 }
 
 export type WorkerRequest =

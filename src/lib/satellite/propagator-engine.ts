@@ -12,6 +12,7 @@ import { regimeCodeFromMeanMotion } from "@/lib/satellite/regime";
 import {
   REGIME_BY_CODE,
   type OrbitalRegime,
+  type PredictionFrameMode,
   type SelectedSatelliteState,
   type TleRecord,
 } from "@/types/satellite";
@@ -176,6 +177,7 @@ export class PropagatorEngine {
     startTimeMs: number,
     durationMinutes: number,
     stepSeconds: number,
+    frame: PredictionFrameMode,
   ): PredictionResult {
     const satrec = this.satrecs[satelliteIndex];
     if (!satrec) {
@@ -188,12 +190,19 @@ export class PropagatorEngine {
     );
     const count = stepCount + 1;
     const buffer = new Float32Array(count * POSITION_COMPONENTS);
+    // A fixed GMST freezes the Earth-fixed frame at the epoch, turning the
+    // prediction into an inertial orbit ring (essential for GEO, whose
+    // ground track is otherwise a single point).
+    const fixedGmst =
+      frame === "inertial"
+        ? gstime(jday(new Date(startTimeMs)))
+        : null;
 
     for (let step = 0; step <= stepCount; step += 1) {
       const julianDate = jday(
         new Date(startTimeMs + step * stepSeconds * 1000),
       );
-      const gmst = gstime(julianDate);
+      const gmst = fixedGmst ?? gstime(julianDate);
       const positionAndVelocity = sgp4(
         satrec,
         (julianDate - satrec.jdsatepoch) * MINUTES_PER_DAY,

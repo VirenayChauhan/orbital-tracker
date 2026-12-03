@@ -97,9 +97,11 @@ orbital-tracker/
    imperatively; React never re-renders on satellite motion.
 6. Selecting a satellite (particle click or search) sends `select` + `predict`
    requests, flies the camera to the object, and opens the Mission Control
-   drawer. Prediction returns 101 points covering 100 minutes at one-minute
-   steps. The selected path uses `pathsData`; the nadir footprint uses
-   `ringsData`.
+   drawer. LEO prediction returns 101 points covering 100 minutes at
+   one-minute steps. MEO/GEO prediction uses a fixed-GMST inertial frame and
+   returns 289 points over 24 hours, producing a complete orbit ring (a GEO
+   ground track would otherwise be a single point). The selected path uses
+   `pathsData`; the nadir footprint uses `ringsData`.
 7. Play/Pause, speed multipliers, and Reset to Live drive the simulation
    clock; the clock ref advances in a rAF loop while the UI only re-renders
    for play/pause/speed changes.
@@ -112,7 +114,9 @@ orbital-tracker/
 - **Right-drag** to pan the camera target.
 - **Reset view** restores the default camera and orbit target.
 - **Search or click a satellite** to pin a pulsing highlight reticle and label
-  to it, along with its trajectory and ground footprint.
+  to it, along with its trajectory and ground footprint. MEO/GEO selections
+  frame the full orbit ring; LEO selections keep the close 100-minute ground
+  track.
 
 ## Worker protocol
 

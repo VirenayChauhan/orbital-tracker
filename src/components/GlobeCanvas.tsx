@@ -467,15 +467,32 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
         return;
       }
 
-      const cameraAltitude = Math.max(
-        altitudeToGlobeUnits(altitudeKm) + 0.8,
-        1.5,
-      );
+      const altitudeGlobe = altitudeToGlobeUnits(altitudeKm);
+      const catalog = catalogRef.current;
+      const regime = catalog
+        ? (REGIME_BY_CODE[catalog.regimes[satelliteIndex]] ?? "LEO")
+        : "LEO";
+      const useOrbitRing = regime === "MEO" || regime === "GEO";
+
+      // LEO keeps the close ground-track view. MEO/GEO use a wider,
+      // angled camera so the full inertial orbit ring is visible instead
+      // of being clipped by the viewport or viewed edge-on.
+      const cameraAltitude = useOrbitRing
+        ? Math.max((1 + altitudeGlobe) * 2.4 - 1, altitudeGlobe + 0.8)
+        : Math.max(altitudeGlobe + 0.8, 1.5);
+      const viewLatitude = useOrbitRing
+        ? Math.max(
+            -80,
+            Math.min(80, latitude + (latitude >= 0 ? 25 : -25)),
+          )
+        : latitude;
+      const viewLongitude = useOrbitRing ? longitude + 25 : longitude;
+
       // Re-center the orbit target before flying so panning does not leave
       // the selected satellite framed around an off-globe pivot.
       globe.controls().target.set(0, 0, 0);
       globe.pointOfView(
-        { lat: latitude, lng: longitude, altitude: cameraAltitude },
+        { lat: viewLatitude, lng: viewLongitude, altitude: cameraAltitude },
         1000,
       );
       pendingFocusRef.current = null;
@@ -570,7 +587,9 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
         .pathColor(
           (object: object) => REGIME_COLORS[(object as OrbitPath).regime],
         )
-        .pathStroke(0.5)
+        .pathStroke((object: object) =>
+          (object as OrbitPath).regime === "LEO" ? 1 : 1.8,
+        )
         .pathDashLength(0.02)
         .pathDashGap(0.01)
         .pathDashAnimateTime(6000)
