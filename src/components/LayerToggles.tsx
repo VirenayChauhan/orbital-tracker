@@ -13,6 +13,8 @@ interface LayerTogglesProps {
   visible: RegimeVisibility;
   onToggle: (regime: OrbitalRegime) => void;
   onSetAll: (visible: boolean) => void;
+  solarShading: boolean;
+  onToggleSolar: () => void;
 }
 
 const REGIME_SUBTITLES: Record<OrbitalRegime, string> = {
@@ -26,6 +28,8 @@ export function LayerToggles({
   visible,
   onToggle,
   onSetAll,
+  solarShading,
+  onToggleSolar,
 }: LayerTogglesProps) {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -164,6 +168,20 @@ export function LayerToggles({
               </button>
             );
           })}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={solarShading}
+            onClick={onToggleSolar}
+            className="flex w-full items-center gap-2.5 rounded-lg border-t border-cyan-500/10 px-2 py-2 text-left transition-colors hover:bg-slate-800/50"
+          >
+            <span className="text-sm text-amber-400" aria-hidden="true">☀</span>
+            <span className="flex-1 text-[11px] font-semibold text-slate-200">Solar Shading</span>
+            <span className="font-mono text-[9px] uppercase text-slate-500">{solarShading ? "On" : "Off"}</span>
+            <span className={`relative h-3.5 w-6 shrink-0 rounded-full transition-colors ${solarShading ? "bg-cyan-400/80" : "bg-slate-700"}`}>
+              <span className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-white shadow-sm transition-transform duration-200 ${solarShading ? "translate-x-3" : "translate-x-0.5"}`} />
+            </span>
+          </button>
         </div>
       )}
     </GlassPanel>

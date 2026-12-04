@@ -11,12 +11,14 @@ import {
   TargetIcon,
 } from "@/components/icons";
 import { REGIME_COLORS } from "@/lib/constants";
+import { getSubsolarPosition, isSatelliteEclipsed } from "@/lib/satellite/solar";
 import type { SelectedSatelliteState } from "@/types/satellite";
 import type { SelectedSatelliteMeta } from "@/types/ui";
 
 interface MissionControlHUDProps {
   meta: SelectedSatelliteMeta;
   selectedStateRef: MutableRefObject<SelectedSatelliteState | null>;
+  simTimeRef: MutableRefObject<number>;
   isFollowing: boolean;
   onToggleFollow: () => void;
   onClose: () => void;
@@ -42,6 +44,7 @@ function formatFixed(value: number, digits: number): string {
 export function MissionControlHUD({
   meta,
   selectedStateRef,
+  simTimeRef,
   isFollowing,
   onToggleFollow,
   onClose,
@@ -50,6 +53,7 @@ export function MissionControlHUD({
   const velocityRef = useRef<HTMLSpanElement>(null);
   const latitudeRef = useRef<HTMLSpanElement>(null);
   const longitudeRef = useRef<HTMLSpanElement>(null);
+  const solarStatusRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let animationFrame = 0;
@@ -57,7 +61,8 @@ export function MissionControlHUD({
 
     const tick = (now: number) => {
       if (now - lastUpdate >= 100) {
-        const state = selectedStateRef.current;
+        const candidate = selectedStateRef.current;
+        const state = candidate?.index === meta.index ? candidate : null;
 
         if (altitudeRef.current) {
           altitudeRef.current.textContent = state
@@ -82,6 +87,19 @@ export function MissionControlHUD({
             : "—";
         }
 
+        if (solarStatusRef.current) {
+          const valid = state && Number.isFinite(state.latitude) &&
+            Number.isFinite(state.longitude) && Number.isFinite(state.altitudeKm);
+          let status = "unknown";
+          if (valid && state) {
+            const sun = getSubsolarPosition(new Date(simTimeRef.current));
+            status = isSatelliteEclipsed(state.latitude, state.longitude, state.altitudeKm, sun.lat, sun.lng)
+              ? "eclipse" : "sunlit";
+          }
+          solarStatusRef.current.dataset.state = status;
+          solarStatusRef.current.setAttribute("aria-label", status === "unknown" ? "Solar status unavailable" : status === "eclipse" ? "Earth's shadow: eclipse" : "Direct sunlight: sunlit");
+        }
+
         lastUpdate = now;
       }
       animationFrame = requestAnimationFrame(tick);
@@ -89,7 +107,7 @@ export function MissionControlHUD({
 
     animationFrame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(animationFrame);
-  }, [selectedStateRef]);
+  }, [selectedStateRef, simTimeRef, meta.index]);
 
   const regimeColor = REGIME_COLORS[meta.regime];
 
@@ -153,6 +171,13 @@ export function MissionControlHUD({
             }}
           >
             {meta.regime}
+          </span>
+          <span ref={solarStatusRef} data-state="unknown" aria-label="Solar status unavailable" className="group inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900/80 px-2 py-1 font-mono text-[9px] font-semibold text-slate-400 data-[state=sunlit]:border-amber-500/30 data-[state=sunlit]:text-amber-300 data-[state=eclipse]:border-indigo-500/30 data-[state=eclipse]:text-indigo-300">
+            <svg aria-hidden="true" className="hidden h-3 w-3 group-data-[state=sunlit]:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4" /></svg>
+            <svg aria-hidden="true" className="hidden h-3 w-3 group-data-[state=eclipse]:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20.9 13.3A8.5 8.5 0 0 1 10.7 3.1 8.5 8.5 0 1 0 20.9 13.3Z" /></svg>
+            <span className="hidden group-data-[state=sunlit]:inline">SUNLIT</span>
+            <span className="hidden group-data-[state=eclipse]:inline">ECLIPSE</span>
+            <span className="hidden group-data-[state=unknown]:inline">SOLAR —</span>
           </span>
           <span className="font-mono text-[9px] uppercase tracking-wider text-slate-600">
             SGP4 · Live

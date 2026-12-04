@@ -44,6 +44,7 @@ export default function HomePage() {
     useState<RegimeVisibility>(INITIAL_VISIBILITY);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [isFollowing, setIsFollowing] = useState(false);
+  const [solarShading, setSolarShading] = useState(true);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
 
   const counts = useMemo(() => countRegimes(tracker.catalog), [tracker.catalog]);
@@ -152,6 +153,7 @@ export default function HomePage() {
         predictionVersionRef={tracker.predictionVersionRef}
         selectedIndex={selectedIndex}
         visibleRegimes={visibleRegimes}
+        solarShading={solarShading}
         simTimeRef={simulation.simTimeRef}
         isPlaying={simulation.isPlaying}
         isFollowing={isFollowing}
@@ -179,6 +181,8 @@ export default function HomePage() {
               visible={visibleRegimes}
               onToggle={handleToggleRegime}
               onSetAll={handleSetAllRegimes}
+              solarShading={solarShading}
+              onToggleSolar={() => setSolarShading((enabled) => !enabled)}
             />
           </div>
 
@@ -207,6 +211,7 @@ export default function HomePage() {
             <MissionControlHUD
               meta={selectedMeta}
               selectedStateRef={tracker.selectedStateRef}
+              simTimeRef={simulation.simTimeRef}
               isFollowing={isFollowing}
               onToggleFollow={handleToggleFollow}
               onClose={handleClearTarget}

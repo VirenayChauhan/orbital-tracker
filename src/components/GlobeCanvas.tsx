@@ -10,7 +10,8 @@ import {
   CanvasTexture,
   DynamicDrawUsage,
   DirectionalLight,
-  MeshPhongMaterial,
+  ShaderMaterial,
+  Vector3,
   Points,
   PointsMaterial,
   Sphere,
@@ -23,6 +24,7 @@ import {
   altitudeToGlobeUnits,
   footprintRadiusDegrees,
 } from "@/lib/satellite/geo";
+import { getSubsolarPosition } from "@/lib/satellite/solar";
 import {
   predictionSegments,
   type OrbitPathPoint,
@@ -90,6 +92,7 @@ export interface GlobeCanvasProps {
   predictionVersionRef: MutableRefObject<number>;
   selectedIndex: number | null;
   visibleRegimes: RegimeVisibility;
+  solarShading: boolean;
   simTimeRef: MutableRefObject<number>;
   isPlaying: boolean;
   isFollowing: boolean;
@@ -362,6 +365,7 @@ function createCityLights(width: number, height: number): CityLight[] {
 function createEarthTextures(): {
   map: CanvasTexture;
   cityLights: CanvasTexture;
+  landMask: CanvasTexture;
 } {
   const width = 2048;
   const height = 1024;
@@ -374,10 +378,13 @@ function createEarthTextures(): {
   lightsCanvas.width = width;
   lightsCanvas.height = height;
   const lightsContext = lightsCanvas.getContext("2d");
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = width;
+  maskCanvas.height = height;
+  const maskContext = maskCanvas.getContext("2d");
 
-  if (!context || !lightsContext) {
-    const empty = new CanvasTexture(canvas);
-    return { map: empty, cityLights: empty };
+  if (!context || !lightsContext || !maskContext) {
+    return { map: new CanvasTexture(canvas), cityLights: new CanvasTexture(lightsCanvas), landMask: new CanvasTexture(maskCanvas) };
   }
 
   const ocean = context.createRadialGradient(
@@ -469,30 +476,20 @@ function createEarthTextures(): {
     context.restore();
   }
 
+  // A separate mask limits water specular highlights and city lights to their
+  // respective surfaces; it shares the same equirectangular projection.
+  maskContext.fillStyle = "black";
+  maskContext.fillRect(0, 0, width, height);
+  maskContext.beginPath();
+  for (const polygon of LANDMASSES) appendPolygon(maskContext, polygon, width, height);
+  maskContext.fillStyle = "white";
+  maskContext.fill();
+
   lightsContext.fillStyle = "#000000";
   lightsContext.fillRect(0, 0, width, height);
 
   const cityLights = createCityLights(width, height);
   for (const light of cityLights) {
-    const glow = context.createRadialGradient(
-      light.x,
-      light.y,
-      0,
-      light.x,
-      light.y,
-      light.radius * 2.4,
-    );
-    glow.addColorStop(0, `rgba(255, 220, 164, ${light.alpha})`);
-    glow.addColorStop(0.35, `rgba(251, 191, 36, ${light.alpha * 0.5})`);
-    glow.addColorStop(1, "rgba(251, 191, 36, 0)");
-    context.fillStyle = glow;
-    context.fillRect(
-      light.x - light.radius * 2.4,
-      light.y - light.radius * 2.4,
-      light.radius * 4.8,
-      light.radius * 4.8,
-    );
-
     const emissive = lightsContext.createRadialGradient(
       light.x,
       light.y,
@@ -521,7 +518,10 @@ function createEarthTextures(): {
   cityLightsTexture.colorSpace = SRGBColorSpace;
   cityLightsTexture.anisotropy = 8;
 
-  return { map, cityLights: cityLightsTexture };
+  const landMask = new CanvasTexture(maskCanvas);
+  landMask.anisotropy = 8;
+
+  return { map, cityLights: cityLightsTexture, landMask };
 }
 
 /** Soft circular sprite used by the additive satellite glow layer. */
@@ -632,6 +632,7 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
     const earthTexturesRef = useRef<{
       map: CanvasTexture;
       cityLights: CanvasTexture;
+      landMask: CanvasTexture;
     } | null>(null);
     const highlightRef = useRef<SatelliteHighlight | null>(null);
     const followRef = useRef(props.isFollowing);
@@ -924,8 +925,60 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
       const earthTextures = createEarthTextures();
       earthTexturesRef.current = earthTextures;
 
-      const keyLight = new DirectionalLight(0xffffff, 2.1);
-      keyLight.position.set(250, 160, 220);
+      const sunDirection = new Vector3(0, 0, 1);
+      const solarDate = new Date();
+      const material = new ShaderMaterial({
+        uniforms: {
+          uMap: { value: earthTextures.map },
+          uCityLights: { value: earthTextures.cityLights },
+          uLandMask: { value: earthTextures.landMask },
+          uSunDirection: { value: sunDirection },
+          uSolarShading: { value: 1 },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPosition;
+          void main() {
+            vUv = uv;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+            vWorldPosition = worldPosition.xyz;
+            gl_Position = projectionMatrix * viewMatrix * worldPosition;
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uMap;
+          uniform sampler2D uCityLights;
+          uniform sampler2D uLandMask;
+          uniform vec3 uSunDirection;
+          uniform float uSolarShading;
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPosition;
+          void main() {
+            vec3 normal = normalize(vWorldNormal);
+            vec3 sun = normalize(uSunDirection);
+            float illumination = dot(normal, sun);
+            float daylight = smoothstep(-0.08, 0.08, illumination);
+            float land = texture2D(uLandMask, vUv).r;
+            vec3 albedo = texture2D(uMap, vUv).rgb;
+            vec3 city = texture2D(uCityLights, vUv).rgb * land;
+            vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+            vec3 halfDir = normalize(sun + viewDir);
+            float specular = pow(max(dot(normal, halfDir), 0.0), 90.0) * (1.0 - land) * daylight;
+            vec3 day = albedo * (0.85 + 0.8 * max(illumination, 0.0)) + vec3(0.18, 0.36, 0.48) * specular;
+            vec3 night = albedo * vec3(0.17, 0.22, 0.32) + vec3(0.001, 0.003, 0.012) + city * 2.2;
+            float twilight = 1.0 - smoothstep(0.0, 0.08, abs(illumination));
+            vec3 tint = mix(vec3(0.015, 0.045, 0.065), vec3(0.075, 0.025, 0.007), smoothstep(-0.08, 0.08, illumination));
+            vec3 shaded = mix(night, day, daylight) + tint * twilight;
+            vec3 fullGlobe = albedo * 1.45;
+            gl_FragColor = vec4(mix(fullGlobe, shaded, uSolarShading), 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }
+        `,
+      });
       const rimLight = new DirectionalLight(0x7dd3fc, 1.05);
       rimLight.position.set(-260, 90, -190);
 
@@ -939,22 +992,8 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
         .showAtmosphere(true)
         .atmosphereColor("#0ea5e9")
         .atmosphereAltitude(0.18)
-        .globeMaterial(
-          new MeshPhongMaterial({
-            color: "#ffffff",
-            map: earthTextures.map,
-            emissive: "#b87936",
-            emissiveMap: earthTextures.cityLights,
-            emissiveIntensity: 0.75,
-            specular: "#164e63",
-            shininess: 9,
-          }),
-        )
-        .lights([
-          new AmbientLight(0x94a3b8, 0.42),
-          keyLight,
-          rimLight,
-        ])
+        .globeMaterial(material)
+        .lights([new AmbientLight(0x94a3b8, 0.42), rimLight])
         .particlesList((object) => object as ParticlePoint[])
         .particleLat((object) => (object as ParticlePoint).lat)
         .particleLng((object) => (object as ParticlePoint).lng)
@@ -1092,6 +1131,14 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
 
         const simTime = currentProps.simTimeRef.current;
         const selected = selectedIndexRef.current;
+
+        // Use the same simulated UTC for the Sun, including pause, warp, and
+        // live reset. getCoords accounts for globe.gl's longitude orientation.
+        solarDate.setTime(simTime);
+        const subsolar = getSubsolarPosition(solarDate);
+        const sunCoords = currentGlobe.getCoords(subsolar.lat, subsolar.lng, 1);
+        sunDirection.set(sunCoords.x, sunCoords.y, sunCoords.z).normalize();
+        material.uniforms.uSolarShading.value = currentProps.solarShading ? 1 : 0;
 
         if (
           pendingFocusRef.current !== null &&
@@ -1346,6 +1393,8 @@ const GlobeCanvas = forwardRef<GlobeCanvasHandle, GlobeCanvasProps>(
         particleSpriteRef.current = null;
         earthTextures.map.dispose();
         earthTextures.cityLights.dispose();
+        earthTextures.landMask.dispose();
+        material.dispose();
         earthTexturesRef.current = null;
       };
     }, [applyPositions, focusSatellite, syncParticleGeometry]);

@@ -104,7 +104,10 @@ orbital-tracker/
    `pathsData`; the nadir footprint uses `ringsData`.
 7. Play/Pause, speed multipliers, and Reset to Live drive the simulation
    clock; the clock ref advances in a rAF loop while the UI only re-renders
-   for play/pause/speed changes.
+   for play/pause/speed changes. A GPU shader uses the same simulated UTC
+   to draw the solar terminator, ocean highlights and land-based night lights.
+   The selected-satellite SUNLIT/ECLIPSE badge uses a cylindrical Earth-shadow
+   approximation (no penumbra).
 
 ## Navigation
 
@@ -119,8 +122,10 @@ orbital-tracker/
   selections keep the close Earth-fixed trajectory.
 - **Follow Satellite** locks the camera smoothly to the target; **Clear Target**
   or `Esc` releases it.
-- The procedural Earth map includes shaded continents, cyan coastlines, and
-  emissive city lights. No external texture requests are made.
+- **Solar Shading** in Orbital Layers switches between simulated day/night and
+  full-globe illumination without changing satellite visibility. Time warp,
+  pause, and LIVE reset apply to solar shading too. The procedural Earth map
+  and city lights use locally generated textures; no external textures are fetched.
 - Quick-pick chips, collapsible layer controls, link-status telemetry,
   keyboard help, and the live-sync time dock keep the HUD compact on mobile.
 
