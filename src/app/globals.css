@@ -1,0 +1,329 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --panel-border: rgb(30 41 59 / 0.9);
+  --panel-bg: rgb(2 6 23 / 0.75);
+  --accent: #38bdf8;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #020617;
+  font-family:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+}
+
+::selection {
+  background: rgb(56 189 248 / 0.3);
+  color: #f0f9ff;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #334155;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+[role="switch"]:focus-visible {
+  outline: 2px solid rgb(56 189 248 / 0.75);
+  outline-offset: 2px;
+}
+
+.glass-panel {
+  border: 1px solid rgb(6 182 212 / 0.2);
+  background: rgb(2 6 23 / 0.7);
+  box-shadow: 0 0 30px rgb(0 0 0 / 0.8);
+  backdrop-filter: blur(24px);
+}
+
+.hud-corners {
+  isolation: isolate;
+}
+
+.hud-corner {
+  position: absolute;
+  z-index: 2;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  border-color: rgb(34 211 238 / 0.5);
+}
+
+.hud-corner--tl {
+  top: -1px;
+  left: -1px;
+  border-top: 1px solid;
+  border-left: 1px solid;
+  border-top-left-radius: 8px;
+}
+
+.hud-corner--tr {
+  top: -1px;
+  right: -1px;
+  border-top: 1px solid;
+  border-right: 1px solid;
+  border-top-right-radius: 8px;
+}
+
+.hud-corner--bl {
+  bottom: -1px;
+  left: -1px;
+  border-bottom: 1px solid;
+  border-left: 1px solid;
+  border-bottom-left-radius: 8px;
+}
+
+.hud-corner--br {
+  right: -1px;
+  bottom: -1px;
+  border-right: 1px solid;
+  border-bottom: 1px solid;
+  border-bottom-right-radius: 8px;
+}
+
+.live-pulse {
+  animation: live-pulse 2s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 8px rgb(52 211 153 / 0.8);
+  }
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 3px rgb(52 211 153 / 0.4);
+  }
+}
+
+.panel-enter {
+  animation: panel-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fade-enter {
+  animation: fade-enter 220ms ease-out both;
+}
+
+.hud-enter {
+  animation: hud-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 45%,
+    rgb(2 6 23 / 0.45) 100%
+  );
+}
+
+.satellite-highlight {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.satellite-highlight__ring {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 1px solid rgb(125 211 252 / 0.95);
+  border-radius: 999px;
+  background: rgb(56 189 248 / 0.08);
+  box-shadow:
+    0 0 12px rgb(56 189 248 / 0.75),
+    inset 0 0 7px rgb(56 189 248 / 0.45);
+}
+
+.satellite-highlight__ring::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.satellite-highlight__ring::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid rgb(56 189 248 / 0.8);
+  border-radius: 999px;
+  animation: satellite-highlight-pulse 1.8s ease-out infinite;
+}
+
+.satellite-highlight__label {
+  position: absolute;
+  left: 28px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  border: 1px solid rgb(56 189 248 / 0.35);
+  border-radius: 6px;
+  background: rgb(2 6 23 / 0.85);
+  padding: 5px 7px;
+  color: #e0f2fe;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 1;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(8px);
+}
+
+.satellite-highlight__tag {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  display: flex;
+  min-width: 118px;
+  max-width: 210px;
+  transform: translateX(-50%);
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid rgb(34 211 238 / 0.35);
+  border-radius: 6px;
+  background: linear-gradient(
+    180deg,
+    rgb(2 6 23 / 0.94),
+    rgb(8 47 73 / 0.88)
+  );
+  padding: 5px 8px 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow:
+    0 0 20px rgb(14 165 233 / 0.18),
+    0 8px 24px rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(12px);
+}
+
+.satellite-highlight__tag::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  border-right: 1px solid rgb(34 211 238 / 0.35);
+  border-bottom: 1px solid rgb(34 211 238 / 0.35);
+  background: rgb(8 47 73 / 0.9);
+}
+
+.satellite-highlight__callsign {
+  max-width: 194px;
+  overflow: hidden;
+  color: #e0f2fe;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+
+.satellite-highlight__altitude {
+  color: #67e8f9;
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+
+@keyframes satellite-highlight-pulse {
+  0% {
+    opacity: 1;
+    transform: scale(0.8);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+
+@keyframes panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fade-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes hud-enter {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 639px) {
+  .hud-enter {
+    animation-name: hud-enter-mobile;
+  }
+
+  @keyframes hud-enter-mobile {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-enter,
+  .fade-enter,
+  .hud-enter,
+  .satellite-highlight__ring::after {
+    animation: none;
+  }
+}
